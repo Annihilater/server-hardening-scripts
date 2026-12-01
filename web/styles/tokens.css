@@ -1,0 +1,427 @@
+/* ==========================================================================
+   BASTION DESIGN TOKENS: 3 Built-In Styles x 2 Native Modes (Dark & Light)
+   ========================================================================== */
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "PingFang SC", "Hiragino Sans GB", "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --text-h2: 0.9375rem;   /* 15px */
+  --text-body: 0.875rem;  /* 14px */
+  --text-sm: 0.8125rem;   /* 13px */
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --node-radius: 50%;
+}
+
+/* --------------------------------------------------------------------------
+   STYLE 1: Industrial Cockpit (bastion — dot matrix, tactile radii, Amber)
+   -------------------------------------------------------------------------- */
+html[data-theme="bastion"] {
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --node-radius: 50%;
+}
+
+html[data-theme="bastion"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #090b0f;
+  --bg-pattern: radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  --bg-pattern-size: 24px 24px;
+  --bg-glow: radial-gradient(62% 38% at 50% 0%, rgba(245, 158, 11, 0.1), transparent 72%);
+  --bg-header: rgba(9, 11, 15, 0.86);
+  --bg-surface: #11151d;
+  --bg-surface-2: #171d29;
+  --bg-surface-hover: #1d2534;
+  --bg-selected: rgba(245, 158, 11, 0.09);
+  --bg-input: #0c1017;
+  --bg-code: #07090d;
+  --bg-code-header: #0d1118;
+
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --border-selected: rgba(245, 158, 11, 0.58);
+  --inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+
+  --text-primary: #eef2f7;
+  --text-secondary: #9aa6ba;
+  --text-muted: #76839a;
+
+  --accent: #f59e0b;
+  --accent-hover: #fbbf24;
+  --accent-ink: #090b0f;
+  --accent-soft: rgba(245, 158, 11, 0.15);
+
+  --ok: #10b981;
+  --ok-soft: rgba(16, 185, 129, 0.15);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.15);
+  --danger: #ef4444;
+  --danger-soft: rgba(239, 68, 68, 0.15);
+  --info: #38bdf8;
+  --info-soft: rgba(56, 189, 248, 0.15);
+  --snap: #818cf8;
+  --snap-soft: rgba(129, 140, 248, 0.15);
+
+  --code-ui-text: #eef2f7;
+  --code-ui-muted: #8c9ab2;
+  --code-ui-active: rgba(255, 255, 255, 0.09);
+  --code-ui-hover: rgba(255, 255, 255, 0.045);
+  --code-ui-border: rgba(255, 255, 255, 0.09);
+  --pf-card-bg: rgba(255, 255, 255, 0.03);
+  --syn-comment: #62708a;
+  --syn-keyword: #f59e0b;
+  --syn-string: #34d399;
+  --syn-var: #38bdf8;
+  --syn-flag: #c084fc;
+  --syn-fn: #fcd34d;
+  --syn-text: #d7e0ee;
+  --code-line-no: #49556b;
+  --diff-add-bg: rgba(16, 185, 129, 0.16);
+  --diff-add-fg: #6ee7b7;
+  --diff-del-bg: rgba(239, 68, 68, 0.16);
+  --diff-del-fg: #fca5a5;
+  --shadow-modal: 0 28px 64px rgba(0, 0, 0, 0.65);
+}
+
+html[data-theme="bastion"][data-mode="light"] {
+  color-scheme: light;
+  --bg-canvas: #f4f2ec;
+  --bg-pattern: radial-gradient(rgba(28, 25, 23, 0.09) 1px, transparent 1px);
+  --bg-pattern-size: 24px 24px;
+  --bg-glow: radial-gradient(62% 36% at 50% 0%, rgba(180, 83, 9, 0.08), transparent 72%);
+  --bg-header: rgba(244, 242, 236, 0.88);
+  --bg-surface: #ffffff;
+  --bg-surface-2: #ece9e1;
+  --bg-surface-hover: #faf9f6;
+  --bg-selected: rgba(180, 83, 9, 0.07);
+  --bg-input: #f8f7f3;
+  --bg-code: #fbfaf7;
+  --bg-code-header: #f1eee7;
+
+  --border-subtle: rgba(28, 25, 23, 0.1);
+  --border-strong: rgba(28, 25, 23, 0.2);
+  --border-selected: rgba(180, 83, 9, 0.58);
+  --inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+  --text-primary: #181715;
+  --text-secondary: #49453f;
+  --text-muted: #656058;
+
+  --accent: #b45309;
+  --accent-hover: #92400e;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(180, 83, 9, 0.12);
+
+  --ok: #047857;
+  --ok-soft: rgba(4, 120, 87, 0.11);
+  --warn: #b45309;
+  --warn-soft: rgba(180, 83, 9, 0.12);
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.1);
+  --info: #0369a1;
+  --info-soft: rgba(3, 105, 161, 0.11);
+  --snap: #4f46e5;
+  --snap-soft: rgba(79, 70, 229, 0.11);
+
+  --code-ui-text: #181715;
+  --code-ui-muted: #5c574f;
+  --code-ui-active: #ffffff;
+  --code-ui-hover: rgba(28, 25, 23, 0.045);
+  --code-ui-border: rgba(28, 25, 23, 0.11);
+  --pf-card-bg: #ffffff;
+  --syn-comment: #78716c;
+  --syn-keyword: #b45309;
+  --syn-string: #047857;
+  --syn-var: #0369a1;
+  --syn-flag: #7c3aed;
+  --syn-fn: #9a3412;
+  --syn-text: #1f242c;
+  --code-line-no: #9c958b;
+  --diff-add-bg: rgba(4, 120, 87, 0.11);
+  --diff-add-fg: #065f46;
+  --diff-del-bg: rgba(220, 38, 38, 0.11);
+  --diff-del-fg: #991b1b;
+  --shadow-modal: 0 24px 56px rgba(24, 23, 21, 0.16);
+}
+
+/* --------------------------------------------------------------------------
+   STYLE 2: Swiss Architectural (rootforge — graph grid, crisp 4px radii, Cobalt)
+   -------------------------------------------------------------------------- */
+html[data-theme="rootforge"] {
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --node-radius: 3px;
+}
+
+html[data-theme="rootforge"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #0a0d13;
+  --bg-pattern:
+    linear-gradient(to right, rgba(148, 163, 184, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.055) 1px, transparent 1px);
+  --bg-pattern-size: 28px 28px;
+  --bg-glow: radial-gradient(60% 34% at 50% 0%, rgba(59, 130, 246, 0.11), transparent 72%);
+  --bg-header: rgba(10, 13, 19, 0.88);
+  --bg-surface: #111621;
+  --bg-surface-2: #171e2d;
+  --bg-surface-hover: #1c2436;
+  --bg-selected: rgba(59, 130, 246, 0.1);
+  --bg-input: #0c1018;
+  --bg-code: #080b10;
+  --bg-code-header: #101520;
+
+  --border-subtle: rgba(148, 163, 184, 0.13);
+  --border-strong: rgba(148, 163, 184, 0.24);
+  --border-selected: rgba(59, 130, 246, 0.68);
+  --inset-highlight: none;
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #70829c;
+
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+
+  --ok: #10b981;
+  --ok-soft: rgba(16, 185, 129, 0.15);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.15);
+  --danger: #ef4444;
+  --danger-soft: rgba(239, 68, 68, 0.15);
+  --info: #38bdf8;
+  --info-soft: rgba(56, 189, 248, 0.15);
+  --snap: #818cf8;
+  --snap-soft: rgba(129, 140, 248, 0.15);
+
+  --code-ui-text: #f1f5f9;
+  --code-ui-muted: #8ea0b8;
+  --code-ui-active: rgba(255, 255, 255, 0.09);
+  --code-ui-hover: rgba(255, 255, 255, 0.045);
+  --code-ui-border: rgba(148, 163, 184, 0.14);
+  --pf-card-bg: rgba(255, 255, 255, 0.03);
+  --syn-comment: #64748b;
+  --syn-keyword: #60a5fa;
+  --syn-string: #34d399;
+  --syn-var: #fbbf24;
+  --syn-flag: #c084fc;
+  --syn-fn: #93c5fd;
+  --syn-text: #e2e8f0;
+  --code-line-no: #4b5d78;
+  --diff-add-bg: rgba(16, 185, 129, 0.16);
+  --diff-add-fg: #6ee7b7;
+  --diff-del-bg: rgba(239, 68, 68, 0.16);
+  --diff-del-fg: #fca5a5;
+  --shadow-modal: 0 28px 64px rgba(0, 0, 0, 0.68);
+}
+
+html[data-theme="rootforge"][data-mode="light"] {
+  color-scheme: light;
+  --bg-canvas: #f6f6f3;
+  --bg-pattern:
+    linear-gradient(to right, rgba(17, 19, 24, 0.048) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 19, 24, 0.048) 1px, transparent 1px);
+  --bg-pattern-size: 28px 28px;
+  --bg-glow: radial-gradient(60% 34% at 50% 0%, rgba(29, 78, 216, 0.06), transparent 72%);
+  --bg-header: rgba(246, 246, 243, 0.9);
+  --bg-surface: #ffffff;
+  --bg-surface-2: #ededeb;
+  --bg-surface-hover: #f9f9f7;
+  --bg-selected: rgba(29, 78, 216, 0.06);
+  --bg-input: #fafafa;
+  --bg-code: #f8f9fb;
+  --bg-code-header: #edf0f5;
+
+  --border-subtle: rgba(17, 19, 24, 0.12);
+  --border-strong: rgba(17, 19, 24, 0.24);
+  --border-selected: rgba(29, 78, 216, 0.65);
+  --inset-highlight: none;
+
+  --text-primary: #111318;
+  --text-secondary: #3f4756;
+  --text-muted: #5b6475;
+
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(29, 78, 216, 0.11);
+
+  --ok: #059669;
+  --ok-soft: rgba(5, 150, 105, 0.11);
+  --warn: #b45309;
+  --warn-soft: rgba(180, 83, 9, 0.11);
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.1);
+  --info: #0284c7;
+  --info-soft: rgba(2, 132, 199, 0.11);
+  --snap: #4f46e5;
+  --snap-soft: rgba(79, 70, 229, 0.11);
+
+  --code-ui-text: #111318;
+  --code-ui-muted: #4b5568;
+  --code-ui-active: #ffffff;
+  --code-ui-hover: rgba(17, 19, 24, 0.045);
+  --code-ui-border: rgba(17, 19, 24, 0.12);
+  --pf-card-bg: #ffffff;
+  --syn-comment: #6b7280;
+  --syn-keyword: #1d4ed8;
+  --syn-string: #047857;
+  --syn-var: #b45309;
+  --syn-flag: #6d28d9;
+  --syn-fn: #0369a1;
+  --syn-text: #111827;
+  --code-line-no: #8b95a8;
+  --diff-add-bg: rgba(5, 150, 105, 0.12);
+  --diff-add-fg: #065f46;
+  --diff-del-bg: rgba(220, 38, 38, 0.11);
+  --diff-del-fg: #991b1b;
+  --shadow-modal: 0 24px 60px rgba(17, 19, 24, 0.16);
+}
+
+/* --------------------------------------------------------------------------
+   STYLE 3: Security Console (kestrel — telemetry left rail, Emerald)
+   -------------------------------------------------------------------------- */
+html[data-theme="kestrel"] {
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --node-radius: 6px;
+}
+
+html[data-theme="kestrel"][data-mode="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #060a0d;
+  --bg-pattern: radial-gradient(rgba(16, 185, 129, 0.09) 1px, transparent 1px);
+  --bg-pattern-size: 26px 26px;
+  --bg-glow: radial-gradient(60% 36% at 50% 0%, rgba(16, 185, 129, 0.11), transparent 70%);
+  --bg-header: rgba(6, 10, 13, 0.88);
+  --bg-surface: #0b1217;
+  --bg-surface-2: #101a21;
+  --bg-surface-hover: #15222b;
+  --bg-selected: rgba(16, 185, 129, 0.095);
+  --bg-input: #080e12;
+  --bg-code: #040709;
+  --bg-code-header: #0a1116;
+
+  --border-subtle: rgba(148, 226, 200, 0.1);
+  --border-strong: rgba(148, 226, 200, 0.2);
+  --border-selected: rgba(16, 185, 129, 0.65);
+  --inset-highlight: inset 0 1px 0 rgba(148, 226, 200, 0.05);
+
+  --text-primary: #e8f3ef;
+  --text-secondary: #8fa9a0;
+  --text-muted: #69857b;
+
+  --accent: #10b981;
+  --accent-hover: #34d399;
+  --accent-ink: #04130d;
+  --accent-soft: rgba(16, 185, 129, 0.16);
+
+  --ok: #10b981;
+  --ok-soft: rgba(16, 185, 129, 0.16);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.15);
+  --danger: #f43f5e;
+  --danger-soft: rgba(244, 63, 94, 0.15);
+  --info: #22d3ee;
+  --info-soft: rgba(34, 211, 238, 0.15);
+  --snap: #a78bfa;
+  --snap-soft: rgba(167, 139, 250, 0.15);
+
+  --code-ui-text: #e8f3ef;
+  --code-ui-muted: #7f9e93;
+  --code-ui-active: rgba(16, 185, 129, 0.14);
+  --code-ui-hover: rgba(148, 226, 200, 0.05);
+  --code-ui-border: rgba(148, 226, 200, 0.11);
+  --pf-card-bg: rgba(148, 226, 200, 0.035);
+  --syn-comment: #506c64;
+  --syn-keyword: #10b981;
+  --syn-string: #6ee7b7;
+  --syn-var: #22d3ee;
+  --syn-flag: #fbbf24;
+  --syn-fn: #34d399;
+  --syn-text: #d4ebe3;
+  --code-line-no: #3e5951;
+  --diff-add-bg: rgba(16, 185, 129, 0.18);
+  --diff-add-fg: #6ee7b7;
+  --diff-del-bg: rgba(244, 63, 94, 0.16);
+  --diff-del-fg: #fda4af;
+  --shadow-modal: 0 28px 64px rgba(0, 0, 0, 0.72);
+}
+
+html[data-theme="kestrel"][data-mode="light"] {
+  color-scheme: light;
+  --bg-canvas: #eff4f3;
+  --bg-pattern: radial-gradient(rgba(4, 120, 87, 0.1) 1px, transparent 1px);
+  --bg-pattern-size: 26px 26px;
+  --bg-glow: radial-gradient(60% 36% at 50% 0%, rgba(4, 120, 87, 0.08), transparent 70%);
+  --bg-header: rgba(239, 244, 243, 0.88);
+  --bg-surface: #ffffff;
+  --bg-surface-2: #e3ecea;
+  --bg-surface-hover: #f5f9f8;
+  --bg-selected: rgba(4, 120, 87, 0.075);
+  --bg-input: #f6faf9;
+  --bg-code: #f5f9f8;
+  --bg-code-header: #e6efed;
+
+  --border-subtle: rgba(15, 39, 34, 0.11);
+  --border-strong: rgba(15, 39, 34, 0.21);
+  --border-selected: rgba(4, 120, 87, 0.62);
+  --inset-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+  --text-primary: #0f211d;
+  --text-secondary: #37504a;
+  --text-muted: #526e67;
+
+  --accent: #047857;
+  --accent-hover: #065f46;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(4, 120, 87, 0.12);
+
+  --ok: #047857;
+  --ok-soft: rgba(4, 120, 87, 0.12);
+  --warn: #b45309;
+  --warn-soft: rgba(180, 83, 9, 0.12);
+  --danger: #e11d48;
+  --danger-soft: rgba(225, 29, 72, 0.11);
+  --info: #0e7490;
+  --info-soft: rgba(14, 116, 144, 0.12);
+  --snap: #6d28d9;
+  --snap-soft: rgba(109, 40, 217, 0.11);
+
+  --code-ui-text: #0f211d;
+  --code-ui-muted: #45625b;
+  --code-ui-active: #ffffff;
+  --code-ui-hover: rgba(15, 39, 34, 0.045);
+  --code-ui-border: rgba(15, 39, 34, 0.12);
+  --pf-card-bg: #ffffff;
+  --syn-comment: #627d77;
+  --syn-keyword: #047857;
+  --syn-string: #0f766e;
+  --syn-var: #0369a1;
+  --syn-flag: #b45309;
+  --syn-fn: #065f46;
+  --syn-text: #112622;
+  --code-line-no: #7b968f;
+  --diff-add-bg: rgba(4, 120, 87, 0.12);
+  --diff-add-fg: #065f46;
+  --diff-del-bg: rgba(225, 29, 72, 0.11);
+  --diff-del-fg: #9f1239;
+  --shadow-modal: 0 24px 56px rgba(15, 33, 29, 0.16);
+}
+
+html[data-theme="kestrel"] .mod-tile.selected {
+  border-left: 3px solid var(--accent);
+}
+html[data-theme="rootforge"] .mod-tile,
+html[data-theme="rootforge"] .dispatch-dock,
+html[data-theme="rootforge"] .inspector-shell,
+html[data-theme="rootforge"] .vault-table-wrap {
+  box-shadow: none;
+}

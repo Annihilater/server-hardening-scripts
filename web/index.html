@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="bastion" data-mode="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>BASTION · Debian 安全加固与初始化工作台</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script src="/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/layout.css">
+  <link rel="stylesheet" href="/styles/components.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand-group">
+      <a class="brand-mark" href="#top" id="brandHome">
+        <span class="brand-emblem" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z"/><path d="M9.5 12.2l1.8 1.8 3.6-3.8"/></svg>
+        </span>
+        <span class="brand-wordmark">BASTION</span>
+      </a>
+      <span class="brand-sub">Debian 安全加固与初始化工作台</span>
+    </div>
+
+    <div class="topbar-center">
+      <div class="segmented" role="tablist" aria-label="主视图切换">
+        <button type="button" id="navWorkbench" role="tab" aria-selected="true">构建台</button>
+        <button type="button" id="navVault" role="tab" aria-selected="false">长久脚本库 <span class="tabular" id="vaultCount"></span></button>
+      </div>
+
+      <div class="segmented" id="debianSwitcher" role="group" aria-label="Debian 预检版本">
+        <button type="button" data-deb="13" aria-pressed="false">Debian 13</button>
+        <button type="button" data-deb="12" aria-pressed="true">Debian 12</button>
+        <button type="button" data-deb="11" aria-pressed="false">Debian 11</button>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <button type="button" class="appearance-btn" id="appearanceBtn" aria-expanded="false" aria-controls="appearancePopover" title="切换主题与深浅模式">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>
+        <span>主题</span>
+      </button>
+
+      <div class="appearance-popover hidden" id="appearancePopover" role="dialog" aria-label="主题与外观设置">
+        <div>
+          <div class="pop-section-label">主题风格</div>
+          <div class="theme-cards" id="themePicker">
+            <button type="button" class="theme-option" data-theme-val="bastion" aria-pressed="true">
+              <span class="theme-option-left">
+                <span class="theme-option-name">工业驾驶舱</span>
+                <span class="theme-option-sub">点阵底纹 · 琥珀金强调</span>
+              </span>
+              <span class="theme-swatch swatch-bastion" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="theme-option" data-theme-val="rootforge" aria-pressed="false">
+              <span class="theme-option-left">
+                <span class="theme-option-name">瑞士建筑</span>
+                <span class="theme-option-sub">坐标网格 · 锐利钴蓝</span>
+              </span>
+              <span class="theme-swatch swatch-rootforge" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="theme-option" data-theme-val="kestrel" aria-pressed="false">
+              <span class="theme-option-left">
+                <span class="theme-option-name">安全控制台</span>
+                <span class="theme-option-sub">遥测左轨 · 信号翡翠</span>
+              </span>
+              <span class="theme-swatch swatch-kestrel" aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div class="pop-section-label">外观模式</div>
+          <div class="segmented" id="modePicker" style="width:100%;justify-content:space-between;" role="group" aria-label="外观模式">
+            <button type="button" data-mode-val="light" aria-pressed="false" style="flex:1;justify-content:center;">浅色</button>
+            <button type="button" data-mode-val="dark" aria-pressed="true" style="flex:1;justify-content:center;">深色</button>
+            <button type="button" data-mode-val="system" aria-pressed="false" style="flex:1;justify-content:center;">自动</button>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="cmd-trigger" id="openCmdk" aria-label="打开命令面板">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <span class="kbd">⌘K</span>
+      </button>
+
+      <button type="button" class="vault-btn" id="adminToggle">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span id="adminLabel">管理员解锁</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="container" id="top">
+  <!-- VIEW 1: WORKBENCH -->
+  <section id="workbenchView" class="workbench" aria-label="脚本构建工作台">
+    <div>
+      <div class="preset-bar">
+        <div class="preset-left">
+          <span class="preset-caption">快捷预设</span>
+          <div class="segmented" id="presetSwitcher" role="group" aria-label="选择配置预设"></div>
+        </div>
+        <div class="summary-meta tabular">
+          <span>已选 <strong id="selectedCount">0</strong> 项</span>
+          <span id="targetNote">预检目标 Debian 12</span>
+        </div>
+      </div>
+
+      <div class="timeline" id="pipelineRoot"></div>
+    </div>
+
+    <aside class="inspector-col" aria-label="脚本预览与下发">
+      <div class="inspector-shell">
+        <div class="inspector-top">
+          <div class="inspector-tabs" role="tablist" aria-label="检视器切换">
+            <button type="button" data-tab="script" role="tab" aria-selected="true">Script</button>
+            <button type="button" data-tab="preflight" role="tab" aria-selected="false">Preflight <span class="tabular" id="pfBadge"></span></button>
+            <button type="button" data-tab="config" role="tab" aria-selected="false">Config</button>
+          </div>
+          <div class="inspector-actions">
+            <button type="button" class="icon-btn" id="copyFullScript">复制脚本</button>
+            <button type="button" class="icon-btn" id="downloadScript">下载 .sh</button>
+          </div>
+        </div>
+
+        <div class="phase-jump" id="phaseJumpBar">
+          <div class="phase-jump-links" id="phaseJumpLinks"></div>
+          <div class="artifact-stats tabular">
+            <span id="statLines">0 行</span>
+            <span id="statSha">sha256: ........</span>
+          </div>
+        </div>
+
+        <div id="tabScript" class="inspector-viewport" role="tabpanel"></div>
+        <div id="tabPreflight" class="preflight-view hidden" role="tabpanel"></div>
+        <div id="tabConfig" class="config-view hidden" role="tabpanel">
+          <textarea id="configJsonBox" class="config-textarea" spellcheck="false" aria-label="配置 JSON"></textarea>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" class="icon-btn" id="copyConfigBtn">复制 JSON</button>
+            <button type="button" class="icon-btn" id="applyConfigBtn">应用导入配置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dispatch-dock">
+        <div class="dispatch-cta-row">
+          <button type="button" class="btn-primary" id="genTempBtn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+            <span>生成 5 分钟临时脚本</span>
+            <span class="mono" style="opacity:0.75;font-size:12px;">⌘↵</span>
+          </button>
+          <button type="button" class="btn-secondary" id="openSavePermBtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/></svg>
+            <span>存为长久脚本</span>
+          </button>
+        </div>
+
+        <div class="dispatch-options">
+          <div class="switch-row" style="padding:0;flex:1;">
+            <span class="switch-text"><strong>单次即焚</strong>（服务器拉取 1 次后立刻作废）</span>
+            <button type="button" class="switch" id="burnSwitch" role="switch" aria-checked="false" aria-label="开启单次即焚"></button>
+          </div>
+        </div>
+
+        <div class="dispatch-result hidden" id="dispatchResult">
+          <div class="ttl-header">
+            <div class="ttl-status">
+              <span class="mono" id="tempShortPath">/t/--------</span>
+              <span id="tempBurnLabel" style="color:var(--text-muted);font-weight:400;"></span>
+            </div>
+            <div class="ttl-clock tabular" id="ttlClock">剩余 05:00</div>
+          </div>
+          <progress class="ttl-progress" id="ttlProgress" max="300" value="300"></progress>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div class="segmented" id="cmdModeSwitcher" role="group" aria-label="选择命令模式">
+              <button type="button" data-cmd-mode="quick" aria-pressed="true">极速一键</button>
+              <button type="button" data-cmd-mode="verify" aria-pressed="false">SHA-256 校验</button>
+              <button type="button" data-cmd-mode="inspect" aria-pressed="false">下载审阅</button>
+            </div>
+            <button type="button" class="phase-toggle-all hidden" id="regenBtn">重新生成</button>
+          </div>
+
+          <div class="cmd-box">
+            <code class="cmd-text" id="generatedCmdText"></code>
+            <button type="button" class="copy-btn" id="copyCmdBtn">复制</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- VIEW 2: VAULT -->
+  <section id="vaultView" class="vault-view hidden" aria-label="长久脚本管理库">
+    <div class="vault-toolbar">
+      <div>
+        <h1 class="vault-heading">长久脚本库</h1>
+        <div class="field-hint">支持动态跟随最新模板或锁定版本快照，并可按需启用访问令牌保护</div>
+      </div>
+      <div class="vault-controls">
+        <input type="search" class="input vault-search" id="vaultSearch" placeholder="按短链或备注筛选...">
+        <button type="button" class="btn-primary" id="vaultNewBtn" style="flex:0 0 auto;height:36px;">从当前配置新建长久脚本</button>
+      </div>
+    </div>
+
+    <div id="vaultLockedBox" class="vault-locked-box">
+      <div style="font-weight:650;">长久脚本库需要管理员口令解锁</div>
+      <div class="field-hint">口令仅暂存在当前标签页 sessionStorage 中，关闭标签页后自动清除</div>
+      <button type="button" class="btn-primary" id="vaultUnlockCta" style="flex:0 0 auto;height:36px;padding:0 20px;">输入管理员口令</button>
+    </div>
+
+    <div id="vaultTableWrap" class="vault-table-wrap hidden">
+      <table class="vault-table">
+        <thead>
+          <tr>
+            <th>短链与备注</th>
+            <th>渲染模式</th>
+            <th>访问权限</th>
+            <th>调用次数</th>
+            <th>更新时间</th>
+            <th style="text-align:right;">操作</th>
+          </tr>
+        </thead>
+        <tbody id="vaultTableBody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<!-- Modal: Admin Auth -->
+<div class="modal-backdrop hidden" id="adminModal" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 class="modal-title" id="adminModalTitle">解锁管理员长久脚本库</h2>
+      <button type="button" class="phase-toggle-all" data-close-modal="adminModal">关闭</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label class="field-label" for="adminTokenInput">管理员口令 (ADMIN_TOKEN)</label>
+        <input type="password" id="adminTokenInput" class="input mono" placeholder="输入 Cloudflare Secret 中配置的 ADMIN_TOKEN" autocomplete="current-password">
+        <span class="field-hint">服务端采用 SHA-256 常量时间校验，不会写入本地磁盘</span>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn-secondary" style="height:34px;" data-close-modal="adminModal">取消</button>
+      <button type="button" class="btn-primary" style="flex:0 0 auto;height:34px;" id="confirmAdminBtn">验证并解锁</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Save Permanent Script -->
+<div class="modal-backdrop hidden" id="savePermModal" role="dialog" aria-modal="true" aria-labelledby="savePermTitle">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 class="modal-title" id="savePermTitle">保存为长久脚本</h2>
+      <button type="button" class="phase-toggle-all" data-close-modal="savePermModal">关闭</button>
+    </div>
+    <div class="modal-body">
+      <div class="param-row">
+        <div class="field">
+          <label class="field-label" for="permSlugInput">自定义短链 Slug</label>
+          <input id="permSlugInput" class="input mono" placeholder="例如 base 或 ai-dev">
+          <span class="field-hint">最终路径 <span class="mono">/p/&lt;slug&gt;</span>，2 至 32 位小写字母、数字、-、_</span>
+        </div>
+        <div class="field">
+          <label class="field-label" for="permTitleInput">名称备注</label>
+          <input id="permTitleInput" class="input" placeholder="例如 生产主力开发机">
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="permDescInput">说明（可选）</label>
+        <input id="permDescInput" class="input" placeholder="简短记录用途或适用机型">
+      </div>
+
+      <div class="param-row">
+        <div class="field">
+          <span class="field-label">渲染策略</span>
+          <div class="segmented" id="permModePick">
+            <button type="button" data-val="dynamic" aria-pressed="true">动态跟随模板</button>
+            <button type="button" data-val="snapshot" aria-pressed="false">锁定快照</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label">访问控制</span>
+          <div class="segmented" id="permAccessPick">
+            <button type="button" data-val="public" aria-pressed="true">公开只读</button>
+            <button type="button" data-val="token" aria-pressed="false">令牌保护 ?k=</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn-secondary" style="height:34px;" data-close-modal="savePermModal">取消</button>
+      <button type="button" class="btn-primary" style="flex:0 0 auto;height:34px;" id="confirmSavePermBtn">保存到长久库</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Issued Token One-Time Display -->
+<div class="modal-backdrop hidden" id="tokenIssuedModal" role="dialog" aria-modal="true" aria-labelledby="tokenIssuedTitle">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 class="modal-title" id="tokenIssuedTitle">长久脚本访问令牌已签发</h2>
+      <button type="button" class="phase-toggle-all" data-close-modal="tokenIssuedModal">关闭</button>
+    </div>
+    <div class="modal-body">
+      <div class="field-hint">数据库仅保存令牌的 SHA-256 哈希，此明文链接只展示一次，请立即复制保存。</div>
+      <div class="cmd-box">
+        <code class="cmd-text" id="issuedTokenCmd"></code>
+        <button type="button" class="copy-btn" id="copyIssuedTokenBtn">复制命令</button>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn-primary" style="flex:0 0 auto;height:34px;" data-close-modal="tokenIssuedModal">我已保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Template Drift Diff -->
+<div class="modal-backdrop hidden" id="diffModal" role="dialog" aria-modal="true" aria-labelledby="diffModalTitle">
+  <div class="modal wide">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title" id="diffModalTitle">模板漂移对比</h2>
+        <div class="field-hint">已锁定快照与最新 Rust 模板引擎渲染结果的行级差异</div>
+      </div>
+      <button type="button" class="phase-toggle-all" data-close-modal="diffModal">关闭</button>
+    </div>
+    <div class="modal-body">
+      <div class="diff-box" id="diffViewport"></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn-secondary" style="height:34px;" data-close-modal="diffModal">保持旧快照</button>
+      <button type="button" class="btn-primary" style="flex:0 0 auto;height:34px;" id="refreshSnapshotBtn">刷新为最新快照</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Command Palette (⌘K) -->
+<div class="modal-backdrop hidden" id="cmdkModal" role="dialog" aria-modal="true" aria-label="快捷命令面板">
+  <div class="modal">
+    <div class="modal-head" style="padding:12px 14px;">
+      <input type="search" id="cmdkInput" class="input" placeholder="输入模块名、预设名、主题或深浅模式快速切换..." style="border:none;padding:4px 2px;background:transparent;">
+      <button type="button" class="phase-toggle-all" data-close-modal="cmdkModal">Esc</button>
+    </div>
+    <div class="modal-body" style="padding:10px 12px;">
+      <div class="cmdk-list" id="cmdkList"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>
