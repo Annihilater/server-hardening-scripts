@@ -1,32 +1,45 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -euo pipefail
+umask 022
 
-echo "=== System Update + Unattended Upgrades (non-interactive) ==="
+main() {
+  [[ "${EUID:-$(id -u)}" -eq 0 ]] || { echo "[error] Please run as root." >&2; exit 1; }
 
-# Force non-interactive mode
-export DEBIAN_FRONTEND=noninteractive
-export APT_LISTCHANGES_FRONTEND=none
-export NEEDRESTART_MODE=a
+  echo "=== System Update + Unattended Upgrades (non-interactive) ==="
 
-# Pre-answer unattended-upgrades to enable auto updates
-echo "unattended-upgrades unattended-upgrades/enable_auto_updates boolean true" | debconf-set-selections
+  export DEBIAN_FRONTEND=noninteractive
+  export APT_LISTCHANGES_FRONTEND=none
+  export NEEDRESTART_MODE=l
 
-apt update
+  apt_get() {
+    apt-get -o DPkg::Lock::Timeout=300 "$@"
+  }
 
-# Upgrade while keeping local modified configs (safer for SSH etc.)
-apt -o Dpkg::Options::="--force-confdef" \
-    -o Dpkg::Options::="--force-confold" \
-    full-upgrade -y
+  echo "unattended-upgrades unattended-upgrades/enable_auto_updates boolean true" | debconf-set-selections
 
-apt install -y unattended-upgrades apt-listchanges needrestart
+  apt_get update
 
-# Ensure auto-upgrades is enabled
-cat > /etc/apt/apt.conf.d/20auto-upgrades << 'EOF'
+  # Upgrade while keeping local modified configs (safer for SSH etc.)
+  apt_get -o Dpkg::Options::="--force-confdef" \
+          -o Dpkg::Options::="--force-confold" \
+          full-upgrade -y
+
+  apt_get install -y unattended-upgrades apt-listchanges needrestart
+
+  # Prevent needrestart from repeatedly restarting sshd mid-provisioning
+  mkdir -p /etc/needrestart/conf.d
+  cat > /etc/needrestart/conf.d/99-no-ssh-restart.conf << 'EOF'
+$nrconf{override_rc} .= '|^\s*ssh(\.service)?\s*$';
+EOF
+
+  cat > /etc/apt/apt.conf.d/20auto-upgrades << 'EOF'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 EOF
 
-# Non-interactive reconfigure
-dpkg-reconfigure -f noninteractive unattended-upgrades || true
+  dpkg-reconfigure -f noninteractive unattended-upgrades || true
 
-echo "System update completed (non-interactive)."
+  echo "System update completed (non-interactive)."
+}
+
+main "$@"
