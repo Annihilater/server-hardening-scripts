@@ -1,0 +1,29 @@
+{
+  "name": "bastion-debian-bootstrap",
+  "main": "build/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "build": {
+    "command": "worker-build --release"
+  },
+  "assets": {
+    "directory": "./web",
+    "run_worker_first": [
+      "/api/*",
+      "/t/*",
+      "/p/*",
+      "/healthz"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "bastion-db",
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "triggers": {
+    "crons": ["*/15 * * * *"]
+  }
+}
