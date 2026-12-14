@@ -81,8 +81,9 @@ EOF
   effective="$(sshd -T)"
   if ! grep -q '^allowusers root$' <<< "$effective" \
      || ! grep -q '^passwordauthentication no$' <<< "$effective" \
-     || ! grep -q '^permitrootlogin prohibit-password$' <<< "$effective"; then
+     || ! grep -qE '^permitrootlogin (prohibit-password|without-password)$' <<< "$effective"; then
     echo "[fatal] Effective sshd -T assertion failed (another top-level directive may be shadowing ${conf}); rolling back." >&2
+    grep -E '^(allowusers|permitrootlogin|passwordauthentication) ' <<< "$effective" >&2 || true
     rollback_ssh_conf
     exit 1
   fi
