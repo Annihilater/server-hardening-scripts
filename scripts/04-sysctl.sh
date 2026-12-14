@@ -36,7 +36,10 @@ EOF
   # Prevent UFW from overriding redirects/rp_filter defaults on reboot if present
   if [[ -f /etc/default/ufw ]] && grep -qE '^IPT_SYSCTL=' /etc/default/ufw; then
     if [[ -f /etc/ufw/sysctl.conf ]]; then
-      sed -i.bak \
+      if [[ ! -f /etc/ufw/sysctl.conf.pre-hardening.bak ]]; then
+        cp -a /etc/ufw/sysctl.conf /etc/ufw/sysctl.conf.pre-hardening.bak
+      fi
+      sed -i \
         -e 's|^#\?net/ipv4/conf/all/accept_redirects=.*|net/ipv4/conf/all/accept_redirects=0|' \
         -e 's|^#\?net/ipv4/conf/default/accept_redirects=.*|net/ipv4/conf/default/accept_redirects=0|' \
         -e 's|^#\?net/ipv6/conf/all/accept_redirects=.*|net/ipv6/conf/all/accept_redirects=0|' \

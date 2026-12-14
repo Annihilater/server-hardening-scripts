@@ -25,7 +25,9 @@ main() {
 
   # Ensure sshd_config includes drop-in directory before other directives (first-match-wins)
   if ! grep -qE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/\*\.conf' /etc/ssh/sshd_config; then
-    cp -a /etc/ssh/sshd_config /etc/ssh/sshd_config.pre-hardening.bak
+    if [[ ! -f /etc/ssh/sshd_config.pre-hardening.bak ]]; then
+      cp -a /etc/ssh/sshd_config /etc/ssh/sshd_config.pre-hardening.bak
+    fi
     sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config
   fi
 
@@ -42,6 +44,18 @@ main() {
   fi
 
   local conf="/etc/ssh/sshd_config.d/00-hardening.conf"
+  local conf_bak=""
+  if [[ -f "$conf" ]]; then
+    conf_bak="$(mktemp)"
+    cp -a "$conf" "$conf_bak"
+  fi
+  rollback_ssh_conf() {
+    if [[ -n "$conf_bak" && -f "$conf_bak" ]]; then
+      mv -f "$conf_bak" "$conf"
+    else
+      rm -f "$conf"
+    fi
+  }
   cat > "$conf" << EOF
 AllowUsers root
 PermitRootLogin prohibit-password
@@ -59,7 +73,7 @@ EOF
 
   if ! sshd -t; then
     echo "[fatal] sshd -t syntax check failed; rolling back ${conf}." >&2
-    rm -f "$conf"
+    rollback_ssh_conf
     exit 1
   fi
 
@@ -69,15 +83,18 @@ EOF
      || ! grep -q '^passwordauthentication no$' <<< "$effective" \
      || ! grep -q '^permitrootlogin prohibit-password$' <<< "$effective"; then
     echo "[fatal] Effective sshd -T assertion failed (another top-level directive may be shadowing ${conf}); rolling back." >&2
-    rm -f "$conf"
+    rollback_ssh_conf
     exit 1
+  fi
+  if [[ -n "$conf_bak" ]]; then
+    rm -f "$conf_bak"
   fi
 
   if systemctl is-active --quiet ssh.socket 2>/dev/null; then
     systemctl daemon-reload
     systemctl restart ssh.socket
   else
-    systemctl reload ssh || systemctl reload sshd
+    systemctl reload ssh || systemctl reload sshd || systemctl restart ssh || systemctl restart sshd
   fi
 
   echo "SSH hardened (root key-only, AllowUsers root). Keep this session open and test a new login immediately."
