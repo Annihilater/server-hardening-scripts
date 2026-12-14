@@ -72,35 +72,37 @@ pub fn render_script(
     // Color helpers & logging
     writeln!(
         out,
-        r#"  local USE_COLOR=0
+        r#"  USE_COLOR=0
   [[ -t 1 ]] && USE_COLOR=1
-  c_amber() {{ if [[ "$USE_COLOR" -eq 1 ]]; then printf '\033[1;33m%s\033[0m' "$1"; else printf '%s' "$1"; fi; }}
-  c_green() {{ if [[ "$USE_COLOR" -eq 1 ]]; then printf '\033[0;32m%s\033[0m' "$1"; else printf '%s' "$1"; fi; }}
-  c_red()   {{ if [[ "$USE_COLOR" -eq 1 ]]; then printf '\033[0;31m%s\033[0m' "$1"; else printf '%s' "$1"; fi; }}
-  c_dim()   {{ if [[ "$USE_COLOR" -eq 1 ]]; then printf '\033[0;90m%s\033[0m' "$1"; else printf '%s' "$1"; fi; }}
+  c_amber() {{ if [[ "${{USE_COLOR:-0}}" -eq 1 ]]; then printf '\033[1;33m%s\033[0m' "$1"; else printf '%s' "$1"; fi; }}
+  c_green() {{ if [[ "${{USE_COLOR:-0}}" -eq 1 ]]; then printf '\033[0;32m%s\033[0m' "$1"; else printf '%s' "$1"; fi; }}
+  c_red()   {{ if [[ "${{USE_COLOR:-0}}" -eq 1 ]]; then printf '\033[0;31m%s\033[0m' "$1"; else printf '%s' "$1"; fi; }}
+  c_dim()   {{ if [[ "${{USE_COLOR:-0}}" -eq 1 ]]; then printf '\033[0;90m%s\033[0m' "$1"; else printf '%s' "$1"; fi; }}
 
-  local CURRENT_STEP="Phase 0: bootstrap"
-  local LOG_FILE=""
-  local LOG_PIPE_DIR=""
-  local TEE_PID=""
+  CURRENT_STEP="Phase 0: bootstrap"
+  LOG_FILE=""
+  LOG_PIPE_DIR=""
+  TEE_PID=""
   local FAILED_CLIS=()
 
   cleanup_and_exit() {{
     local rc=$?
-    if [[ -n "$TEE_PID" ]]; then
+    if [[ -n "${{TEE_PID:-}}" ]]; then
       exec 1>&3 2>&4 3>&- 4>&-
       wait "$TEE_PID" 2>/dev/null || true
+      TEE_PID=""
     fi
-    if [[ -n "$LOG_PIPE_DIR" ]]; then
+    if [[ -n "${{LOG_PIPE_DIR:-}}" ]]; then
       rm -rf "$LOG_PIPE_DIR" 2>/dev/null || true
+      LOG_PIPE_DIR=""
     fi
     return "$rc"
   }}
   on_err() {{
     local rc=$?
     local line_no="$1"
-    printf '%s 步骤 [%s] 在第 %s 行失败 (exit=%s)\n' "$(c_red '[BASTION][ERROR]')" "$CURRENT_STEP" "$line_no" "$rc" >&2
-    if [[ -n "$LOG_FILE" ]]; then
+    printf '%s 步骤 [%s] 在第 %s 行失败 (exit=%s)\n' "$(c_red '[BASTION][ERROR]')" "${{CURRENT_STEP:-unknown}}" "$line_no" "$rc" >&2
+    if [[ -n "${{LOG_FILE:-}}" ]]; then
       printf '完整日志: %s\n' "$LOG_FILE" >&2
     fi
     exit "$rc"
@@ -1545,6 +1547,9 @@ mod tests {
         assert!(s.contains("CI=true CODEX_NON_INTERACTIVE=1 setsid -w"));
         assert!(s.contains("run_cli_non_interactive sh \"$tmp_cli\""));
         assert!(s.contains("^permitrootlogin (prohibit-password|without-password)$"));
+        assert!(!s.contains("local TEE_PID="));
+        assert!(!s.contains("local LOG_PIPE_DIR="));
+        assert!(s.contains(r#"if [[ -n "${TEE_PID:-}" ]]; then"#));
         assert!(s.contains("rollback_ssh_conf()"));
 
         // PATH must include /root/.local/bin BEFORE probing uv
