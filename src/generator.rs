@@ -731,40 +731,54 @@ EOF
       append_line_once "$rc" '[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"'
     fi
   done
-  set +u
+  set +euo pipefail
   export NVM_DIR="/root/.nvm"
   # shellcheck disable=SC1091
   . "$NVM_DIR/nvm.sh"
   local INSTALLED_NODE=""
-  INSTALLED_NODE="$(nvm version {node_q} 2>/dev/null || echo N/A)"
-  if [[ -n "$INSTALLED_NODE" && "$INSTALLED_NODE" != "N/A" ]]; then
-    nvm use {node_q} >/dev/null
-    ok "检测到 Node.js (${{INSTALLED_NODE}}) 已通过 NVM 安装，跳过重复下载"
+  INSTALLED_NODE="$(nvm version {node_q} 2>/dev/null)"
+  local NVM_RC=0
+  if [[ "$INSTALLED_NODE" == v* ]]; then
+    nvm use {node_q} >/dev/null || NVM_RC=$?
+    if [[ "$NVM_RC" -eq 0 ]]; then
+      ok "检测到 Node.js (${{INSTALLED_NODE}}) 已通过 NVM 安装，跳过重复下载"
+    fi
   else
-    nvm install {node_q}
+    nvm install {node_q} || NVM_RC=$?
   fi
-  nvm alias default {node_q} >/dev/null"#,
+  if [[ "$NVM_RC" -eq 0 ]]; then
+    nvm alias default {node_q} >/dev/null || NVM_RC=$?
+  fi"#,
                 o.node_version
             )
             .ok();
             if o.enable_corepack {
                 writeln!(
                     out,
-                    r#"  if ! command -v corepack >/dev/null 2>&1; then
-    npm install -g corepack || warn "corepack 安装失败，请手动检查"
-  fi
-  if command -v corepack >/dev/null 2>&1; then
-    corepack enable || warn "corepack enable 失败，请手动检查"
+                    r#"  if [[ "$NVM_RC" -eq 0 ]]; then
+    if ! command -v corepack >/dev/null 2>&1; then
+      npm install -g corepack || warn "corepack 安装失败，请手动检查"
+    fi
+    if command -v corepack >/dev/null 2>&1; then
+      corepack enable || warn "corepack enable 失败，请手动检查"
+    fi
   fi"#
                 )
                 .ok();
             }
             writeln!(
                 out,
-                r#"  local NODE_VER
-  NODE_VER="$(node -v 2>/dev/null || echo installed)"
-  set -u
-  ok "NVM 与 Node.js 就绪 (${{NODE_VER}})""#
+                r#"  local NODE_VER=""
+  if [[ "$NVM_RC" -eq 0 ]]; then
+    NODE_VER="$(node -v 2>/dev/null || echo installed)"
+  fi
+  set -euo pipefail
+  if [[ "$NVM_RC" -ne 0 ]]; then
+    echo "[BASTION][FATAL] NVM 安装或切换 Node.js ({}) 失败 (exit=${{NVM_RC}})" >&2
+    exit "$NVM_RC"
+  fi
+  ok "NVM 与 Node.js 就绪 (${{NODE_VER}})""#,
+                o.node_version
             )
             .ok();
         }
@@ -907,7 +921,9 @@ EOF
             out,
             r#"  ensure_root_path "/root/.local/bin"
   for extra_bin in /root/.grok/bin /root/.antigravity/antigravity/bin /root/.bun/bin /root/.cargo/bin; do
-    [[ -d "$extra_bin" ]] && ensure_root_path "$extra_bin"
+    if [[ -d "$extra_bin" ]]; then
+      ensure_root_path "$extra_bin"
+    fi
   done"#
         )
         .ok();
@@ -920,8 +936,9 @@ EOF
   elif (
     tmp_cli="$(mktemp)"
     trap 'rm -f "$tmp_cli"' EXIT
-    curl --connect-timeout 15 --max-time 180 --retry 3 --retry-delay 2 -fsSL {url_q} -o "$tmp_cli"
-    {shell_bin} "$tmp_cli" </dev/null
+    curl --connect-timeout 15 --max-time 180 --retry 3 --retry-delay 2 -fsSL {url_q} -o "$tmp_cli" \
+      && [[ -s "$tmp_cli" ]] \
+      && {shell_bin} "$tmp_cli" </dev/null
   ); then
     ok "{name} 安装完成"
   else
@@ -940,8 +957,9 @@ EOF
     (
       tmp_cli="$(mktemp)"
       trap 'rm -f "$tmp_cli"' EXIT
-      curl --connect-timeout 15 --max-time 180 --retry 3 --retry-delay 2 -fsSL {url_q} -o "$tmp_cli"
-      {shell_bin} "$tmp_cli" </dev/null
+      curl --connect-timeout 15 --max-time 180 --retry 3 --retry-delay 2 -fsSL {url_q} -o "$tmp_cli" \
+        && [[ -s "$tmp_cli" ]] \
+        && {shell_bin} "$tmp_cli" </dev/null
     )
     ok "{name} 安装完成"
   fi"#,
@@ -953,7 +971,9 @@ EOF
         writeln!(
             out,
             r#"  for extra_bin in /root/.grok/bin /root/.antigravity/antigravity/bin; do
-    [[ -d "$extra_bin" ]] && ensure_root_path "$extra_bin"
+    if [[ -d "$extra_bin" ]]; then
+      ensure_root_path "$extra_bin"
+    fi
   done"#
         )
         .ok();
@@ -1494,6 +1514,9 @@ mod tests {
         assert!(s.contains("if command -v claude >/dev/null 2>&1; then"));
         assert!(s.contains("if command -v codex >/dev/null 2>&1; then"));
         assert!(s.contains("INSTALLED_NODE=\"$(nvm version"));
+        assert!(!s.contains("|| echo N/A"));
+        assert!(s.contains("if [[ \"$INSTALLED_NODE\" == v* ]]; then"));
+        assert!(s.contains("&& [[ -s \"$tmp_cli\" ]]"));
         assert!(s.contains("rollback_ssh_conf()"));
 
         // PATH must include /root/.local/bin BEFORE probing uv
