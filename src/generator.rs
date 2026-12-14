@@ -138,6 +138,7 @@ pub fn render_script(
   export DEBIAN_FRONTEND=noninteractive
   export APT_LISTCHANGES_FRONTEND=none
   export NEEDRESTART_MODE=l
+  export NEEDRESTART_SUSPEND=1
 
   local OS_ID="unknown" OS_CODENAME="unknown" OS_VERSION="unknown"
   if [[ -r /etc/os-release ]]; then
@@ -163,6 +164,24 @@ pub fn render_script(
       apt_get update -qq
       APT_UPDATED=1
     fi
+  }}
+  is_pkg_installed() {{
+    dpkg-query -W -f='${{Status}}\n' "$1" 2>/dev/null | grep -qx 'install ok installed'
+  }}
+  apt_install_missing() {{
+    local missing=()
+    local pkg
+    for pkg in "$@"; do
+      if ! is_pkg_installed "$pkg"; then
+        missing+=("$pkg")
+      fi
+    done
+    if [[ "${{#missing[@]}}" -eq 0 ]]; then
+      ok "所需 ${{#}} 个 APT 软件包均已安装，跳过重复安装"
+      return 0
+    fi
+    ensure_apt_updated
+    apt_get install -y "${{missing[@]}}"
   }}
   append_line_once() {{
     local file="$1"
@@ -237,14 +256,16 @@ pub fn render_script(
             writeln!(
                 out,
                 r#"  step "Phase 1 / 系统全量更新与自动安全补丁"
-  echo "unattended-upgrades unattended-upgrades/enable_auto_updates boolean true" | debconf-set-selections
-  ensure_apt_updated
-  apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" full-upgrade -y
-  apt_get install -y unattended-upgrades apt-listchanges needrestart
+  if command -v debconf-set-selections >/dev/null 2>&1; then
+    echo "unattended-upgrades unattended-upgrades/enable_auto_updates boolean true" | debconf-set-selections
+  fi
   mkdir -p /etc/needrestart/conf.d
   cat > /etc/needrestart/conf.d/99-no-ssh-restart.conf << 'EOF'
-$nrconf{{override_rc}} .= '|^\s*ssh(\.service)?\s*$';
+$nrconf{{override_rc}}{{qr(^ssh(\.service)?$)}} = 0;
 EOF
+  ensure_apt_updated
+  apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" full-upgrade -y
+  apt_install_missing unattended-upgrades apt-listchanges needrestart
   cat > /etc/apt/apt.conf.d/20auto-upgrades << 'EOF'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
@@ -255,7 +276,8 @@ EOF
             if !o.timezone.is_empty() {
                 writeln!(
                     out,
-                    "  if command -v timedatectl >/dev/null 2>&1; then timedatectl set-timezone {} || true; fi",
+                    "  if command -v timedatectl >/dev/null 2>&1; then\n    if [[ \"$(timedatectl show -p Timezone --value 2>/dev/null || true)\" != {} ]]; then\n      timedatectl set-timezone {} || true\n    fi\n  fi",
+                    sh_single_quote(&o.timezone),
                     sh_single_quote(&o.timezone)
                 )
                 .ok();
@@ -270,8 +292,8 @@ EOF
                 out,
                 r#"  step "Phase 1 / Swap 自动创建 ({gb}G)"
   if [[ -z "$(swapon --show)" ]]; then
-    if [[ ! -f /swapfile ]]; then
-      fallocate -l {gb}G /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count={mb} status=none
+    if [[ ! -s /swapfile ]]; then
+      fallocate -l {gb}G /swapfile 2>/dev/null || {{ rm -f /swapfile; dd if=/dev/zero of=/swapfile bs=1M count={mb} status=none; }}
     fi
     chmod 600 /swapfile
     mkswap /swapfile >/dev/null
@@ -355,7 +377,10 @@ EOF
     sysctl -w "$kv" >/dev/null 2>&1 || warn "跳过只读或不支持的内核参数: $kv"
   done < /etc/sysctl.d/99-hardening.conf
   if [[ -f /etc/ufw/sysctl.conf ]]; then
-    sed -i.bak \
+    if [[ ! -f /etc/ufw/sysctl.conf.pre-bastion.bak ]]; then
+      cp -a /etc/ufw/sysctl.conf /etc/ufw/sysctl.conf.pre-bastion.bak
+    fi
+    sed -i \
       -e 's|^#\?net/ipv4/conf/all/accept_redirects=.*|net/ipv4/conf/all/accept_redirects=0|' \
       -e 's|^#\?net/ipv4/conf/default/accept_redirects=.*|net/ipv4/conf/default/accept_redirects=0|' \
       -e 's|^#\?net/ipv6/conf/all/accept_redirects=.*|net/ipv6/conf/all/accept_redirects=0|' \
@@ -383,8 +408,7 @@ EOF
             writeln!(
                 out,
                 r#"  step "Phase 1 / Fail2ban 防暴力破解"
-  ensure_apt_updated
-  apt_get install -y fail2ban python3-systemd nftables
+  apt_install_missing fail2ban python3-systemd nftables
   local F2B_BANACTION="nftables-multiport"
   local F2B_ALLPORTS="nftables-allports"
   if ! command -v nft >/dev/null 2>&1; then
@@ -392,7 +416,10 @@ EOF
     F2B_ALLPORTS="iptables-allports"
   fi
   local F2B_PORT="{port_expr}"
-  cat > /etc/fail2ban/jail.d/zz-sshd-hardening.local << EOF
+  local F2B_CONF="/etc/fail2ban/jail.d/zz-sshd-hardening.local"
+  local F2B_TMP
+  F2B_TMP="$(mktemp)"
+  cat > "$F2B_TMP" << EOF
 [sshd]
 enabled = true
 port = ${{F2B_PORT}}
@@ -403,9 +430,45 @@ maxretry = {maxretry}
 findtime = {findtime}
 bantime = {bantime}
 EOF
-  systemctl enable --now fail2ban
-  systemctl restart fail2ban
-  fail2ban-client status sshd >/dev/null
+  local F2B_CHANGED=0
+  if [[ ! -f "$F2B_CONF" ]] || ! cmp -s "$F2B_TMP" "$F2B_CONF"; then
+    install -m 0644 "$F2B_TMP" "$F2B_CONF"
+    F2B_CHANGED=1
+  fi
+  rm -f "$F2B_TMP"
+  if ! fail2ban-client -t >/dev/null 2>&1; then
+    echo "[BASTION][FATAL] Fail2ban 配置校验失败 (fail2ban-client -t):" >&2
+    fail2ban-client -t >&2 || true
+    exit 1
+  fi
+  systemctl enable fail2ban >/dev/null 2>&1 || systemctl enable fail2ban
+  if ! systemctl is-active --quiet fail2ban; then
+    systemctl start fail2ban
+  elif [[ "$F2B_CHANGED" -eq 1 ]] || ! fail2ban-client status sshd >/dev/null 2>&1; then
+    systemctl restart fail2ban
+  else
+    ok "检测到 Fail2ban 已运行且 sshd 配置无变更，无需重启"
+  fi
+  local f2b_ready=0
+  local f2b_attempt
+  local f2b_state=""
+  for f2b_attempt in $(seq 1 30); do
+    if fail2ban-client status sshd >/dev/null 2>&1; then
+      f2b_ready=1
+      break
+    fi
+    f2b_state="$(systemctl is-active fail2ban 2>/dev/null || true)"
+    if [[ "$f2b_attempt" -ge 3 && ( "$f2b_state" == "failed" || "$f2b_state" == "inactive" ) ]]; then
+      break
+    fi
+    sleep 0.5
+  done
+  if [[ "$f2b_ready" -ne 1 ]]; then
+    echo "[BASTION][FATAL] Fail2ban 未能在预期时间内就绪或 sshd jail 未激活:" >&2
+    systemctl status fail2ban --no-pager >&2 || true
+    journalctl -u fail2ban -n 25 --no-pager >&2 || true
+    exit 1
+  fi
   ok "Fail2ban sshd 防护运行正常 (port=${{F2B_PORT}}, action=${{F2B_BANACTION}})""#,
                 maxretry = o.fail2ban_maxretry,
                 findtime = o.fail2ban_findtime,
@@ -469,22 +532,26 @@ EOF
     if !apt_pkgs.is_empty() || has_btop {
         writeln!(out, "\n  # === Phase 2: 常用命令行工具 ===").ok();
         writeln!(out, r#"  step "Phase 2 / 合并安装 APT 常用工具""#).ok();
-        writeln!(out, "  ensure_apt_updated").ok();
         if !apt_pkgs.is_empty() {
-            writeln!(out, "  apt_get install -y {}", apt_pkgs.join(" ")).ok();
+            writeln!(out, "  apt_install_missing {}", apt_pkgs.join(" ")).ok();
         }
         if has_btop {
             writeln!(
                 out,
-                r#"  if apt-cache show btop >/dev/null 2>&1; then
-    apt_get install -y btop
+                r#"  if is_pkg_installed btop; then
+    ok "检测到 btop 已安装，跳过重复安装"
   else
-    warn "当前 Debian 仓库不包含 btop (常见于 Debian 11)，已跳过"
+    ensure_apt_updated
+    if apt-cache show btop >/dev/null 2>&1; then
+      apt_get install -y btop
+    else
+      warn "当前 Debian 仓库不包含 btop (常见于 Debian 11)，已跳过"
+    fi
   fi"#
             )
             .ok();
         }
-        writeln!(out, "  ok \"APT 常用工具安装完成\"").ok();
+        writeln!(out, "  ok \"APT 常用工具已就绪\"").ok();
     }
 
     // =========================================================================
@@ -497,7 +564,11 @@ EOF
             out,
             r#"  if [[ ! -d /root/.oh-my-zsh ]]; then
     if [[ -f /root/.zshrc ]] && ! grep -q 'oh-my-zsh.sh' /root/.zshrc 2>/dev/null; then
-      mv /root/.zshrc /root/.zshrc.pre-bootstrap.bak
+      if [[ ! -f /root/.zshrc.pre-bootstrap.bak ]]; then
+        mv /root/.zshrc /root/.zshrc.pre-bootstrap.bak
+      else
+        mv /root/.zshrc "/root/.zshrc.pre-bootstrap.$(date +%s).bak"
+      fi
     fi
     local tmp_omz
     tmp_omz="$(mktemp)"
@@ -530,6 +601,8 @@ EOF
                     out,
                     r#"  if [[ ! -d "$ZSH_CUSTOM_DIR/plugins/{plugin}" ]]; then
     git clone --depth=1 "{repo}" "$ZSH_CUSTOM_DIR/plugins/{plugin}" </dev/null
+  else
+    ok "检测到 Zsh 插件 {plugin} 已存在，跳过克隆"
   fi"#
                 )
                 .ok();
@@ -541,8 +614,10 @@ EOF
             writeln!(
                 out,
                 r#"  if [[ -f /root/.zshrc ]]; then
-    if grep -qE '^plugins=\(' /root/.zshrc; then
+    if grep -qE '^plugins=\([^)]*\)$' /root/.zshrc; then
       sed -i "s/^plugins=(.*)/plugins=({joined})/" /root/.zshrc
+    elif grep -qE '^plugins=\(' /root/.zshrc; then
+      warn "检测到 /root/.zshrc 使用多行 plugins=(...) 配置，已保留原配置"
     else
       append_line_once /root/.zshrc "plugins=({joined})"
     fi
@@ -555,8 +630,14 @@ EOF
             writeln!(
                 out,
                 r#"  if command -v zsh >/dev/null 2>&1; then
-    usermod -s "$(command -v zsh)" root
-    ok "已将 root 默认 Shell 切换为 $(command -v zsh)"
+    local ZSH_BIN
+    ZSH_BIN="$(command -v zsh)"
+    if [[ "$(getent passwd root | cut -d: -f7)" == "$ZSH_BIN" ]]; then
+      ok "root 默认 Shell 已是 ${{ZSH_BIN}}，跳过切换"
+    else
+      usermod -s "$ZSH_BIN" root
+      ok "已将 root 默认 Shell 切换为 ${{ZSH_BIN}}"
+    fi
   fi"#
             )
             .ok();
@@ -589,24 +670,42 @@ EOF
   }}
 }}
 EOF
+  else
+    ok "检测到 /etc/docker/daemon.json 已存在，保留原配置"
   fi"#
                 )
                 .ok();
             }
             writeln!(
                 out,
-                r#"  if ! command -v docker >/dev/null 2>&1; then
+                r#"  local DOCKER_PREINSTALLED=0
+  if ! command -v docker >/dev/null 2>&1; then
     local tmp_docker
     tmp_docker="$(mktemp)"
     curl --connect-timeout 15 --max-time 180 --retry 3 --retry-delay 2 -fsSL "https://get.docker.com" -o "$tmp_docker"
     sh "$tmp_docker" </dev/null
     rm -f "$tmp_docker"
   else
-    ok "检测到 Docker 已安装，跳过重复安装"
+    DOCKER_PREINSTALLED=1
+    ok "检测到 Docker 已安装 ($(docker --version 2>/dev/null || echo installed))，跳过重复安装"
   fi
   systemctl enable --now docker
-  docker compose version >/dev/null
-  ok "Docker 与 Docker Compose 就绪 ($(docker --version))""#
+  if docker compose version >/dev/null 2>&1; then
+    ok "Docker 与 Docker Compose 就绪 ($(docker --version))"
+  elif [[ "$DOCKER_PREINSTALLED" -eq 1 ]]; then
+    ensure_apt_updated
+    if apt-cache show docker-compose-plugin >/dev/null 2>&1; then
+      apt_get install -y docker-compose-plugin
+    fi
+    if docker compose version >/dev/null 2>&1; then
+      ok "已为现有 Docker 补装 Compose v2 插件 ($(docker --version))"
+    else
+      warn "检测到预装 Docker 缺少 docker compose v2 插件，请按需手动安装 docker-compose-plugin"
+    fi
+  else
+    docker compose version >/dev/null
+    ok "Docker 与 Docker Compose 就绪 ($(docker --version))"
+  fi"#
             )
             .ok();
         }
@@ -623,6 +722,8 @@ EOF
       "https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh" -o "$tmp_nvm"
     PROFILE=/dev/null bash "$tmp_nvm" </dev/null
     rm -f "$tmp_nvm"
+  else
+    ok "检测到 NVM 已安装 (/root/.nvm)，跳过重装"
   fi
   for rc in /root/.bashrc /root/.zshrc; do
     if [[ "$rc" == "/root/.bashrc" || -f "$rc" ]]; then
@@ -634,8 +735,15 @@ EOF
   export NVM_DIR="/root/.nvm"
   # shellcheck disable=SC1091
   . "$NVM_DIR/nvm.sh"
-  nvm install {node_q}
-  nvm alias default {node_q}"#,
+  local INSTALLED_NODE=""
+  INSTALLED_NODE="$(nvm version {node_q} 2>/dev/null || echo N/A)"
+  if [[ -n "$INSTALLED_NODE" && "$INSTALLED_NODE" != "N/A" ]]; then
+    nvm use {node_q} >/dev/null
+    ok "检测到 Node.js (${{INSTALLED_NODE}}) 已通过 NVM 安装，跳过重复下载"
+  else
+    nvm install {node_q}
+  fi
+  nvm alias default {node_q} >/dev/null"#,
                 o.node_version
             )
             .ok();
@@ -643,9 +751,11 @@ EOF
                 writeln!(
                     out,
                     r#"  if ! command -v corepack >/dev/null 2>&1; then
-    npm install -g corepack
+    npm install -g corepack || warn "corepack 安装失败，请手动检查"
   fi
-  corepack enable || warn "corepack enable 失败，请手动检查""#
+  if command -v corepack >/dev/null 2>&1; then
+    corepack enable || warn "corepack enable 失败，请手动检查"
+  fi"#
                 )
                 .ok();
             }
@@ -663,21 +773,22 @@ EOF
             writeln!(
                 out,
                 r#"  step "Phase 4 / 安装 Python 3 系统环境"
-  ensure_apt_updated
-  apt_get install -y python3 python3-pip python3-venv python3-dev pipx"#
+  apt_install_missing python3 python3-pip python3-venv python3-dev pipx"#
             )
             .ok();
             if o.install_uv {
                 writeln!(
                     out,
-                    r#"  if ! command -v uv >/dev/null 2>&1; then
+                    r#"  ensure_root_path "/root/.local/bin"
+  if ! command -v uv >/dev/null 2>&1; then
     local tmp_uv
     tmp_uv="$(mktemp)"
     curl --connect-timeout 15 --max-time 180 --retry 3 --retry-delay 2 -fsSL "https://astral.sh/uv/install.sh" -o "$tmp_uv"
     sh "$tmp_uv" </dev/null
     rm -f "$tmp_uv"
-  fi
-  ensure_root_path "/root/.local/bin""#
+  else
+    ok "检测到 uv 已安装 ($(command -v uv))，跳过重复安装"
+  fi"#
                 )
                 .ok();
             }
@@ -708,13 +819,20 @@ EOF
             writeln!(
                 out,
                 r#"  step "Phase 4 / 安装 {label} (${{ARCH}})"
-  local tmp_conda="/var/tmp/bastion-conda-installer.sh"
-  curl --connect-timeout 15 --max-time 300 --retry 3 --retry-delay 2 -fsSL "{url_expr}" -o "$tmp_conda"
-  CONDA_PLUGINS_AUTO_ACCEPT_TOS=yes bash "$tmp_conda" -b -u -p "{prefix}" </dev/null
-  rm -f "$tmp_conda"
+  if [[ ! -x "{prefix}/bin/conda" ]]; then
+    local tmp_conda="/var/tmp/bastion-conda-installer.sh"
+    curl --connect-timeout 15 --max-time 300 --retry 3 --retry-delay 2 -fsSL "{url_expr}" -o "$tmp_conda"
+    CONDA_PLUGINS_AUTO_ACCEPT_TOS=yes bash "$tmp_conda" -b -u -p "{prefix}" </dev/null
+    rm -f "$tmp_conda"
+    ok "{label} 安装完成 ({prefix})"
+  else
+    ok "检测到 {label} 已安装 ({prefix})，跳过重复下载"
+  fi
   set +u
-  "{prefix}/bin/conda" init bash >/dev/null 2>&1 || true
-  if command -v zsh >/dev/null 2>&1 && [[ -f /root/.zshrc ]]; then
+  if ! grep -q '>>> conda initialize >>>' /root/.bashrc 2>/dev/null; then
+    "{prefix}/bin/conda" init bash >/dev/null 2>&1 || true
+  fi
+  if command -v zsh >/dev/null 2>&1 && [[ -f /root/.zshrc ]] && ! grep -q '>>> conda initialize >>>' /root/.zshrc 2>/dev/null; then
     "{prefix}/bin/conda" init zsh >/dev/null 2>&1 || true
   fi"#
             )
@@ -729,7 +847,7 @@ EOF
             writeln!(
                 out,
                 r#"  set -u
-  ok "{label} 安装完成 ({prefix})""#
+  ok "{label} 环境就绪 ({prefix})""#
             )
             .ok();
         }
@@ -738,44 +856,68 @@ EOF
     // =========================================================================
     // Phase 5: AI & Dev CLI Tools
     // =========================================================================
-    let cli_defs: &[(&str, &str, &str, &str)] = &[
-        ("cli_herdr", "herdr", "https://herdr.dev/install.sh", "sh"),
-        ("cli_pi", "pi", "https://pi.dev/install.sh", "sh"),
+    let cli_defs: &[(&str, &str, &str, &str, &str)] = &[
+        (
+            "cli_herdr",
+            "herdr",
+            "herdr",
+            "https://herdr.dev/install.sh",
+            "sh",
+        ),
+        ("cli_pi", "pi", "pi", "https://pi.dev/install.sh", "sh"),
         (
             "cli_claude",
             "claude-code",
+            "claude",
             "https://claude.ai/install.sh",
             "bash",
         ),
         (
             "cli_codex",
             "codex-cli",
+            "codex",
             "https://chatgpt.com/codex/install.sh",
             "sh",
         ),
-        ("cli_grok", "grok-cli", "https://x.ai/cli/install.sh", "bash"),
+        (
+            "cli_grok",
+            "grok-cli",
+            "grok",
+            "https://x.ai/cli/install.sh",
+            "bash",
+        ),
         (
             "cli_agy",
             "agy-cli",
+            "agy",
             "https://antigravity.google/cli/install.sh",
             "bash",
         ),
     ];
 
-    let selected_clis: Vec<&(&str, &str, &str, &str)> = cli_defs
+    let selected_clis: Vec<&(&str, &str, &str, &str, &str)> = cli_defs
         .iter()
-        .filter(|(id, _, _, _)| effective.contains(*id))
+        .filter(|(id, _, _, _, _)| effective.contains(*id))
         .collect();
 
     if !selected_clis.is_empty() {
         writeln!(out, "\n  # === Phase 5: AI 与开发 CLI 工具 ===").ok();
         writeln!(out, r#"  step "Phase 5 / 安装 AI 与开发 CLI 工具""#).ok();
-        writeln!(out, r#"  ensure_root_path "/root/.local/bin""#).ok();
-        for (_, name, url, shell_bin) in selected_clis {
+        writeln!(
+            out,
+            r#"  ensure_root_path "/root/.local/bin"
+  for extra_bin in /root/.grok/bin /root/.antigravity/antigravity/bin /root/.bun/bin /root/.cargo/bin; do
+    [[ -d "$extra_bin" ]] && ensure_root_path "$extra_bin"
+  done"#
+        )
+        .ok();
+        for (_, name, bin_name, url, shell_bin) in selected_clis {
             if o.continue_on_cli_error {
                 writeln!(
                     out,
-                    r#"  if (
+                    r#"  if command -v {bin_name} >/dev/null 2>&1; then
+    ok "检测到 {name} 已安装 ($(command -v {bin_name}))，跳过重复安装"
+  elif (
     tmp_cli="$(mktemp)"
     trap 'rm -f "$tmp_cli"' EXIT
     curl --connect-timeout 15 --max-time 180 --retry 3 --retry-delay 2 -fsSL {url_q} -o "$tmp_cli"
@@ -792,13 +934,17 @@ EOF
             } else {
                 writeln!(
                     out,
-                    r#"  (
-    tmp_cli="$(mktemp)"
-    trap 'rm -f "$tmp_cli"' EXIT
-    curl --connect-timeout 15 --max-time 180 --retry 3 --retry-delay 2 -fsSL {url_q} -o "$tmp_cli"
-    {shell_bin} "$tmp_cli" </dev/null
-  )
-  ok "{name} 安装完成""#,
+                    r#"  if command -v {bin_name} >/dev/null 2>&1; then
+    ok "检测到 {name} 已安装 ($(command -v {bin_name}))，跳过重复安装"
+  else
+    (
+      tmp_cli="$(mktemp)"
+      trap 'rm -f "$tmp_cli"' EXIT
+      curl --connect-timeout 15 --max-time 180 --retry 3 --retry-delay 2 -fsSL {url_q} -o "$tmp_cli"
+      {shell_bin} "$tmp_cli" </dev/null
+    )
+    ok "{name} 安装完成"
+  fi"#,
                     url_q = sh_single_quote(url)
                 )
                 .ok();
@@ -832,8 +978,7 @@ EOF
             writeln!(
                 out,
                 r#"  step "Phase 6 / 配置 UFW 防火墙"
-  ensure_apt_updated
-  apt_get install -y ufw
+  apt_install_missing ufw
   ufw allow "{target_port_expr}/tcp" comment 'SSH'"#
             )
             .ok();
@@ -851,10 +996,12 @@ EOF
             for port_spec in &o.ufw_extra_ports {
                 writeln!(out, "  ufw allow {}", sh_single_quote(port_spec)).ok();
             }
-            if effective.contains("docker") && o.docker_ufw_hardening {
+            let has_docker_ufw = effective.contains("docker") && o.docker_ufw_hardening;
+            if has_docker_ufw {
                 writeln!(
                     out,
-                    r#"  local DEFAULT_IFACE
+                    r#"  local UFW_AFTER_CHANGED=0
+  local DEFAULT_IFACE
   DEFAULT_IFACE="$(ip route show default 2>/dev/null | awk '/default/ {{print $5; exit}}')"
   if [[ -n "$DEFAULT_IFACE" ]] && ! grep -q '# BEGIN BASTION DOCKER-USER' /etc/ufw/after.rules 2>/dev/null; then
     cat >> /etc/ufw/after.rules << EOF
@@ -869,7 +1016,10 @@ EOF
 COMMIT
 # END BASTION DOCKER-USER
 EOF
+    UFW_AFTER_CHANGED=1
     ok "已为默认出口网卡 ${{DEFAULT_IFACE}} 追加 DOCKER-USER 防绕过规则"
+  elif grep -q '# BEGIN BASTION DOCKER-USER' /etc/ufw/after.rules 2>/dev/null; then
+    ok "检测到 DOCKER-USER 防绕过规则已存在，跳过重复追加"
   fi"#
                 )
                 .ok();
@@ -878,10 +1028,19 @@ EOF
                 out,
                 r#"  ufw default deny incoming
   ufw default allow outgoing
-  ufw --force enable
-  ok "UFW 防火墙已启用""#
+  ufw --force enable"#
             )
             .ok();
+            if has_docker_ufw {
+                writeln!(
+                    out,
+                    r#"  if [[ "$UFW_AFTER_CHANGED" -eq 1 ]]; then
+    ufw reload >/dev/null || true
+  fi"#
+                )
+                .ok();
+            }
+            writeln!(out, r#"  ok "UFW 防火墙已启用""#).ok();
         }
 
         if effective.contains("ssh_hardening") {
@@ -900,7 +1059,9 @@ EOF
                 writeln!(
                     out,
                     r#"  if grep -qE 'command=|exit 142' /root/.ssh/authorized_keys 2>/dev/null; then
-    cp -a /root/.ssh/authorized_keys /root/.ssh/authorized_keys.pre-bastion.bak
+    if [[ ! -f /root/.ssh/authorized_keys.pre-bastion.bak ]]; then
+      cp -a /root/.ssh/authorized_keys /root/.ssh/authorized_keys.pre-bastion.bak
+    fi
     sed -i '/command=\|exit 142/d' /root/.ssh/authorized_keys
     warn "已备份并清理云镜像预置的 root 阻断公钥行"
   fi"#
@@ -926,7 +1087,9 @@ EOF
   fi
 
   if ! grep -qE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/\*\.conf' /etc/ssh/sshd_config; then
-    cp -a /etc/ssh/sshd_config /etc/ssh/sshd_config.pre-bastion.bak
+    if [[ ! -f /etc/ssh/sshd_config.pre-bastion.bak ]]; then
+      cp -a /etc/ssh/sshd_config /etc/ssh/sshd_config.pre-bastion.bak
+    fi
     sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config
   fi
 
@@ -942,6 +1105,18 @@ EOF
   fi
 
   local SSH_CONF="/etc/ssh/sshd_config.d/00-hardening.conf"
+  local SSH_CONF_BAK=""
+  if [[ -f "$SSH_CONF" ]]; then
+    SSH_CONF_BAK="$(mktemp)"
+    cp -a "$SSH_CONF" "$SSH_CONF_BAK"
+  fi
+  rollback_ssh_conf() {{
+    if [[ -n "$SSH_CONF_BAK" && -f "$SSH_CONF_BAK" ]]; then
+      mv -f "$SSH_CONF_BAK" "$SSH_CONF"
+    else
+      rm -f "$SSH_CONF"
+    fi
+  }}
   cat > "$SSH_CONF" << EOF
 Port {port}
 AllowUsers root
@@ -966,7 +1141,7 @@ X11Forwarding no"#,
                 out,
                 r#"EOF
   if ! sshd -t; then
-    rm -f "$SSH_CONF"
+    rollback_ssh_conf
     echo "[BASTION][FATAL] sshd -t 语法校验失败，已自动回滚 $SSH_CONF" >&2
     exit 1
   fi
@@ -977,9 +1152,12 @@ X11Forwarding no"#,
      || ! grep -q '^passwordauthentication no$' <<< "$SSHD_EFF" \
      || ! grep -q '^permitrootlogin prohibit-password$' <<< "$SSHD_EFF" \
      || ! grep -q '^port {port}$' <<< "$SSHD_EFF"; then
-    rm -f "$SSH_CONF"
+    rollback_ssh_conf
     echo "[BASTION][FATAL] sshd -T 生效态断言未通过（可能被 /etc/ssh/sshd_config 顶部指令遮蔽），已自动回滚" >&2
     exit 1
+  fi
+  if [[ -n "$SSH_CONF_BAK" ]]; then
+    rm -f "$SSH_CONF_BAK"
   fi
   if grep -q '^usepam no$' <<< "$SSHD_EFF" && passwd -S root 2>/dev/null | grep -qE '^root[[:space:]]+L'; then
     warn "检测到 UsePAM no 且 root shadow 处于锁定态，可能影响公钥登录，请立即测试新会话"
@@ -999,7 +1177,7 @@ EOF
       systemctl restart ssh.socket
     fi
   else
-    systemctl reload ssh || systemctl reload sshd
+    systemctl reload ssh || systemctl reload sshd || systemctl restart ssh || systemctl restart sshd
   fi
   ok "SSH 加固已生效: Port {port}, AllowUsers root, 仅密钥登录""#,
                 port = o.ssh_port
@@ -1277,5 +1455,65 @@ mod tests {
         let cfg = ScriptConfig::default();
         assert!(render_script(&cfg, true, None).is_err());
         assert!(render_script(&cfg, false, None).is_ok());
+    }
+
+    #[test]
+    fn fixes_needrestart_perl_syntax_and_fail2ban_readiness_wait() {
+        let mut cfg = ScriptConfig {
+            modules: crate::catalog::MODULES
+                .iter()
+                .map(|m| m.id.to_string())
+                .collect(),
+            ..Default::default()
+        };
+        cfg.options.hostname = "debian-test-all".to_string();
+        cfg.options.docker_ufw_hardening = true;
+        cfg.options.enable_corepack = true;
+        cfg.options.continue_on_cli_error = false;
+        cfg.options.ssh_public_keys = vec![
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl root@test".to_string(),
+        ];
+
+        let rendered = render_script(&cfg, true, Some("13")).expect("all modules render");
+        let s = &rendered.script;
+
+        // needrestart: valid Perl hashref assignment, never string concatenation, suspended during provisioning
+        assert!(s.contains("export NEEDRESTART_SUSPEND=1"));
+        assert!(s.contains(r#"$nrconf{override_rc}{qr(^ssh(\.service)?$)} = 0;"#));
+        assert!(!s.contains("$nrconf{override_rc} .="));
+
+        // fail2ban: syntax validation, diff-aware restart, bounded socket readiness loop
+        assert!(s.contains("fail2ban-client -t"));
+        assert!(!s.contains("systemctl enable --now fail2ban"));
+        assert!(s.contains("for f2b_attempt in $(seq 1 30); do"));
+        assert!(s.contains("journalctl -u fail2ban -n 25"));
+
+        // Idempotency guards across packages, runtimes, CLIs, and SSH rollback
+        assert!(s.contains("apt_install_missing fail2ban python3-systemd nftables"));
+        assert!(s.contains(r#"if [[ ! -x "/root/miniforge3/bin/conda" ]]; then"#));
+        assert!(s.contains("if command -v claude >/dev/null 2>&1; then"));
+        assert!(s.contains("if command -v codex >/dev/null 2>&1; then"));
+        assert!(s.contains("INSTALLED_NODE=\"$(nvm version"));
+        assert!(s.contains("rollback_ssh_conf()"));
+
+        // PATH must include /root/.local/bin BEFORE probing uv
+        let path_pos = s
+            .find(r#"ensure_root_path "/root/.local/bin""#)
+            .expect("ensure_root_path for /root/.local/bin");
+        let uv_pos = s
+            .find("if ! command -v uv >/dev/null 2>&1; then")
+            .expect("uv check");
+        assert!(path_pos < uv_pos, "PATH must be updated before probing uv");
+
+        // All 30 modules combined must pass real `bash -n`
+        let tmp = std::env::temp_dir().join("bastion-test-all-modules.sh");
+        std::fs::write(&tmp, s).expect("write temp all-modules script");
+        let status = std::process::Command::new("bash")
+            .arg("-n")
+            .arg(&tmp)
+            .status()
+            .expect("run bash -n");
+        let _ = std::fs::remove_file(&tmp);
+        assert!(status.success(), "bash -n failed for all-modules script");
     }
 }
