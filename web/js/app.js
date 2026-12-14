@@ -233,22 +233,106 @@ function renderPresets() {
   });
 }
 
+const COMMON_TIMEZONES = [
+  ['UTC', 'UTC · 协调世界时'],
+  ['Asia/Shanghai', 'Asia/Shanghai · 中国标准时间 (UTC+8)'],
+  ['Asia/Hong_Kong', 'Asia/Hong_Kong · 香港 (UTC+8)'],
+  ['Asia/Taipei', 'Asia/Taipei · 台北 (UTC+8)'],
+  ['Asia/Singapore', 'Asia/Singapore · 新加坡 (UTC+8)'],
+  ['Asia/Tokyo', 'Asia/Tokyo · 东京 (UTC+9)'],
+  ['Asia/Seoul', 'Asia/Seoul · 首尔 (UTC+9)'],
+  ['America/Los_Angeles', 'America/Los_Angeles · 美西太平洋'],
+  ['America/New_York', 'America/New_York · 美东时间'],
+  ['Europe/London', 'Europe/London · 伦敦'],
+  ['Europe/Berlin', 'Europe/Berlin · 柏林 / 法兰克福'],
+  ['Europe/Amsterdam', 'Europe/Amsterdam · 阿姆斯特丹']
+];
+
+const REGION_LABELS = {
+  Asia: '亚洲 (Asia)',
+  America: '美洲 (America)',
+  Europe: '欧洲 (Europe)',
+  Pacific: '太平洋 (Pacific)',
+  Australia: '澳洲 (Australia)',
+  Africa: '非洲 (Africa)',
+  Atlantic: '大西洋 (Atlantic)',
+  Indian: '印度洋 (Indian)',
+  Etc: '其他 (Etc)'
+};
+
+const ZSH_PLUGIN_META = [
+  { id: 'zsh-autosuggestions', desc: '基于历史命令实时灰色补全' },
+  { id: 'zsh-syntax-highlighting', desc: '命令语法高亮（自动排在 plugins 末尾）' }
+];
+
+let cachedTzGroups = null;
+function getTimezoneGroups() {
+  if (cachedTzGroups) return cachedTzGroups;
+  const commonSet = new Set(COMMON_TIMEZONES.map(([tz]) => tz));
+  const groups = [{ label: '常用服务器时区', options: COMMON_TIMEZONES }];
+
+  let allTz = [];
+  if (typeof Intl !== 'undefined' && typeof Intl.supportedValuesOf === 'function') {
+    try {
+      allTz = Intl.supportedValuesOf('timeZone');
+    } catch {
+      allTz = [];
+    }
+  }
+
+  const byRegion = new Map();
+  for (const tz of allTz) {
+    if (commonSet.has(tz)) continue;
+    const slash = tz.indexOf('/');
+    const region = slash > 0 ? tz.slice(0, slash) : 'Etc';
+    if (!REGION_LABELS[region]) continue;
+    if (!byRegion.has(region)) byRegion.set(region, []);
+    byRegion.get(region).push([tz, tz]);
+  }
+
+  Object.keys(REGION_LABELS).forEach(region => {
+    const opts = byRegion.get(region);
+    if (opts && opts.length > 0) {
+      groups.push({ label: REGION_LABELS[region], options: opts });
+    }
+  });
+
+  cachedTzGroups = groups;
+  return groups;
+}
+
 function makeSwitchRow(label, checked, onToggle) {
   const row = document.createElement('div');
-  row.className = 'switch-row';
+  row.className = 'switch-row' + (checked ? ' active' : '');
   const text = document.createElement('span');
   text.className = 'switch-text';
   text.textContent = label;
+
+  const right = document.createElement('span');
+  right.className = 'switch-right';
+  const st = document.createElement('span');
+  st.className = 'switch-state';
+  st.textContent = checked ? '已开启' : '未开启';
+
   const sw = document.createElement('button');
   sw.type = 'button';
   sw.className = 'switch';
   sw.setAttribute('role', 'switch');
   sw.setAttribute('aria-checked', String(checked));
-  sw.addEventListener('click', () => {
+  sw.setAttribute('aria-label', label);
+
+  const trigger = () => {
     onToggle(!checked);
     syncAll();
+  };
+  sw.addEventListener('click', e => {
+    e.stopPropagation();
+    trigger();
   });
-  row.append(text, sw);
+  row.addEventListener('click', trigger);
+
+  right.append(st, sw);
+  row.append(text, right);
   return row;
 }
 
@@ -368,11 +452,43 @@ function buildPhaseParams(phaseNum, effective) {
     if (effective.has('sys_update')) {
       items.push(() => {
         const f = document.createElement('div'); f.className = 'field';
-        const l = document.createElement('label'); l.className = 'field-label'; l.textContent = '系统时区（留空不改）';
-        const inp = document.createElement('input');
-        inp.className = 'input mono'; inp.value = o.timezone; inp.placeholder = 'Asia/Shanghai';
-        inp.addEventListener('input', e => { o.timezone = e.target.value.trim(); saveDraft(); schedulePreview(); });
-        f.append(l, inp); return f;
+        const l = document.createElement('label'); l.className = 'field-label'; l.textContent = '系统时区';
+        const sel = document.createElement('select');
+        sel.className = 'select mono';
+        sel.setAttribute('aria-label', '选择系统时区');
+
+        const noneOpt = document.createElement('option');
+        noneOpt.value = '';
+        noneOpt.textContent = '不修改系统时区';
+        sel.appendChild(noneOpt);
+
+        let foundCurrent = o.timezone === '';
+        for (const group of getTimezoneGroups()) {
+          const og = document.createElement('optgroup');
+          og.label = group.label;
+          for (const [val, txt] of group.options) {
+            const opt = document.createElement('option');
+            opt.value = val;
+            opt.textContent = txt;
+            if (val === o.timezone) foundCurrent = true;
+            og.appendChild(opt);
+          }
+          sel.appendChild(og);
+        }
+        if (!foundCurrent && o.timezone) {
+          const customOpt = document.createElement('option');
+          customOpt.value = o.timezone;
+          customOpt.textContent = `${o.timezone} (自定义)`;
+          sel.insertBefore(customOpt, sel.children[1]);
+        }
+        sel.value = o.timezone || '';
+        sel.addEventListener('change', e => {
+          o.timezone = e.target.value;
+          saveDraft();
+          schedulePreview(true);
+        });
+        f.append(l, sel);
+        return f;
       });
     }
     if (effective.has('swap_setup')) {
@@ -432,20 +548,39 @@ function buildPhaseParams(phaseNum, effective) {
     hasContent = true;
     drawer.appendChild(makeSwitchRow('将 root 默认登录 Shell 切换为 zsh（使用非交互 usermod -s）', o.set_default_shell_zsh, v => { o.set_default_shell_zsh = v; }));
     const plugRow = document.createElement('div'); plugRow.className = 'field';
-    const lbl = document.createElement('span'); lbl.className = 'field-label'; lbl.textContent = '白名单 Zsh 插件';
-    const seg = document.createElement('div'); seg.className = 'segmented';
-    ['zsh-autosuggestions', 'zsh-syntax-highlighting'].forEach(p => {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = p; b.className = 'mono';
-      const on = o.zsh_plugins.includes(p);
-      b.setAttribute('aria-pressed', String(on));
-      b.addEventListener('click', () => {
-        if (on) o.zsh_plugins = o.zsh_plugins.filter(x => x !== p);
-        else o.zsh_plugins.push(p);
+    const lbl = document.createElement('span'); lbl.className = 'field-label';
+    lbl.textContent = `白名单 Zsh 插件（已选 ${o.zsh_plugins.length}/${ZSH_PLUGIN_META.length}）`;
+    const grid = document.createElement('div'); grid.className = 'plugin-grid';
+    ZSH_PLUGIN_META.forEach(p => {
+      const on = o.zsh_plugins.includes(p.id);
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'plugin-tile';
+      tile.setAttribute('aria-pressed', String(on));
+      tile.addEventListener('click', () => {
+        if (on) o.zsh_plugins = o.zsh_plugins.filter(x => x !== p.id);
+        else o.zsh_plugins.push(p.id);
         syncAll();
       });
-      seg.appendChild(b);
+
+      const chk = document.createElement('span');
+      chk.className = 'mod-check';
+      if (on) chk.innerHTML = CHECK_SVG;
+
+      const body = document.createElement('div');
+      body.className = 'mod-body';
+      const name = document.createElement('div');
+      name.className = 'plugin-name';
+      name.textContent = p.id;
+      const desc = document.createElement('div');
+      desc.className = 'plugin-desc';
+      desc.textContent = p.desc;
+      body.append(name, desc);
+
+      tile.append(chk, body);
+      grid.appendChild(tile);
     });
-    plugRow.append(lbl, seg);
+    plugRow.append(lbl, grid);
     drawer.appendChild(plugRow);
   }
 
@@ -1107,10 +1242,17 @@ function wireEvents() {
   });
 
   // Dispatch controls
-  document.getElementById('burnSwitch').addEventListener('click', e => {
+  const toggleBurn = () => {
     state.burnAfterRead = !state.burnAfterRead;
-    e.currentTarget.setAttribute('aria-checked', String(state.burnAfterRead));
+    document.getElementById('burnSwitch').setAttribute('aria-checked', String(state.burnAfterRead));
+    document.getElementById('burnRow').classList.toggle('active', state.burnAfterRead);
+    document.getElementById('burnState').textContent = state.burnAfterRead ? '已开启' : '未开启';
+  };
+  document.getElementById('burnSwitch').addEventListener('click', e => {
+    e.stopPropagation();
+    toggleBurn();
   });
+  document.getElementById('burnRow').addEventListener('click', toggleBurn);
   document.getElementById('genTempBtn').addEventListener('click', handleGenerateTemp);
   document.getElementById('regenBtn').addEventListener('click', handleGenerateTemp);
   document.querySelectorAll('#cmdModeSwitcher button').forEach(b => {

@@ -160,9 +160,12 @@
         </div>
 
         <div class="dispatch-options">
-          <div class="switch-row" style="padding:0;flex:1;">
+          <div class="switch-row" id="burnRow" style="flex:1;">
             <span class="switch-text"><strong>单次即焚</strong>（服务器拉取 1 次后立刻作废）</span>
-            <button type="button" class="switch" id="burnSwitch" role="switch" aria-checked="false" aria-label="开启单次即焚"></button>
+            <span class="switch-right">
+              <span class="switch-state" id="burnState">未开启</span>
+              <button type="button" class="switch" id="burnSwitch" role="switch" aria-checked="false" aria-label="开启单次即焚"></button>
+            </span>
           </div>
         </div>
 

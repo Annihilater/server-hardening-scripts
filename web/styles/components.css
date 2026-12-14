@@ -256,14 +256,57 @@ html[data-mode="light"] .segmented button[aria-selected="true"] {
 .textarea { min-height: 78px; resize: vertical; font-family: var(--font-mono); font-size: var(--text-sm); line-height: 1.45; }
 .textarea.invalid { border-color: var(--danger); background: var(--danger-soft); }
 
+.param-drawer .segmented button {
+  border: 1px solid transparent;
+}
+.param-drawer .segmented button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--border-selected);
+  font-weight: 600;
+  box-shadow: none;
+}
+
 /* Switch */
-.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+}
+.switch-row:hover { border-color: var(--border-strong); }
+.switch-row.active {
+  background: var(--bg-selected);
+  border-color: var(--border-selected);
+}
 .switch-text { font-size: var(--text-sm); color: var(--text-secondary); }
+.switch-row.active .switch-text { color: var(--text-primary); font-weight: 550; }
 .switch-text strong { color: var(--text-primary); font-weight: 550; }
+.switch-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.switch-state {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.switch-row.active .switch-state {
+  color: var(--accent);
+  font-weight: 600;
+}
 .switch {
   position: relative;
-  width: 36px;
-  height: 20px;
+  width: 38px;
+  height: 21px;
   border-radius: 999px;
   background: var(--bg-surface-2);
   border: 1px solid var(--border-strong);
@@ -275,14 +318,53 @@ html[data-mode="light"] .segmented button[aria-selected="true"] {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   border-radius: 50%;
   background: var(--text-secondary);
   transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out);
 }
 .switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
-.switch[aria-checked="true"]::after { transform: translateX(16px); background: var(--accent-ink); }
+.switch[aria-checked="true"]::after { transform: translateX(17px); background: var(--accent-ink); }
+
+/* Multi-select Plugin Checkbox Tiles */
+.plugin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.plugin-tile {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  text-align: left;
+  transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+}
+.plugin-tile:hover { border-color: var(--border-strong); background: var(--bg-surface-hover); }
+.plugin-tile[aria-pressed="true"] {
+  background: var(--bg-selected);
+  border-color: var(--border-selected);
+}
+.plugin-tile[aria-pressed="true"] .mod-check {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.plugin-name {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.plugin-desc {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  margin-top: 2px;
+}
 
 /* SSH Key Fingerprint Items */
 .key-list { display: flex; flex-direction: column; gap: 6px; }
@@ -661,7 +743,7 @@ html[data-mode="light"] .inspector-tabs button[aria-selected="true"] { box-shado
   .segmented { max-width: 100%; overflow-x: auto; }
   .field .segmented { flex-wrap: wrap; }
   .inspector-top { flex-wrap: wrap; }
-  .module-grid, .module-grid.compact-grid { grid-template-columns: 1fr; }
+  .module-grid, .module-grid.compact-grid, .plugin-grid { grid-template-columns: 1fr; }
   .param-row, .param-row.three-col { grid-template-columns: 1fr; }
   .dispatch-cta-row { flex-direction: column; align-items: stretch; }
   .cmd-trigger { display: none; }
