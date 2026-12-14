@@ -731,12 +731,13 @@ EOF
       append_line_once "$rc" '[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"'
     fi
   done
+  trap - ERR
   set +euo pipefail
   export NVM_DIR="/root/.nvm"
   # shellcheck disable=SC1091
   . "$NVM_DIR/nvm.sh"
   local INSTALLED_NODE=""
-  INSTALLED_NODE="$(nvm version {node_q} 2>/dev/null)"
+  INSTALLED_NODE="$(nvm version {node_q} 2>/dev/null)" || true
   local NVM_RC=0
   if [[ "$INSTALLED_NODE" == v* ]]; then
     nvm use {node_q} >/dev/null || NVM_RC=$?
@@ -770,9 +771,11 @@ EOF
                 out,
                 r#"  local NODE_VER=""
   if [[ "$NVM_RC" -eq 0 ]]; then
-    NODE_VER="$(node -v 2>/dev/null || echo installed)"
+    NODE_VER="$(node -v 2>/dev/null)" || true
+    NODE_VER="${{NODE_VER:-installed}}"
   fi
   set -euo pipefail
+  trap 'on_err $LINENO' ERR
   if [[ "$NVM_RC" -ne 0 ]]; then
     echo "[BASTION][FATAL] NVM 安装或切换 Node.js ({}) 失败 (exit=${{NVM_RC}})" >&2
     exit "$NVM_RC"
@@ -1021,8 +1024,8 @@ EOF
                 writeln!(
                     out,
                     r#"  local UFW_AFTER_CHANGED=0
-  local DEFAULT_IFACE
-  DEFAULT_IFACE="$(ip route show default 2>/dev/null | awk '/default/ {{print $5; exit}}')"
+  local DEFAULT_IFACE=""
+  DEFAULT_IFACE="$(ip route show default 2>/dev/null | awk '/default/ {{print $5; exit}}')" || true
   if [[ -n "$DEFAULT_IFACE" ]] && ! grep -q '# BEGIN BASTION DOCKER-USER' /etc/ufw/after.rules 2>/dev/null; then
     cat >> /etc/ufw/after.rules << EOF
 # BEGIN BASTION DOCKER-USER
@@ -1513,7 +1516,9 @@ mod tests {
         assert!(s.contains(r#"if [[ ! -x "/root/miniforge3/bin/conda" ]]; then"#));
         assert!(s.contains("if command -v claude >/dev/null 2>&1; then"));
         assert!(s.contains("if command -v codex >/dev/null 2>&1; then"));
-        assert!(s.contains("INSTALLED_NODE=\"$(nvm version"));
+        assert!(s.contains("trap - ERR\n  set +euo pipefail"));
+        assert!(s.contains("INSTALLED_NODE=\"$(nvm version 'lts/*' 2>/dev/null)\" || true"));
+        assert!(s.contains("set -euo pipefail\n  trap 'on_err $LINENO' ERR"));
         assert!(!s.contains("|| echo N/A"));
         assert!(s.contains("if [[ \"$INSTALLED_NODE\" == v* ]]; then"));
         assert!(s.contains("&& [[ -s \"$tmp_cli\" ]]"));
