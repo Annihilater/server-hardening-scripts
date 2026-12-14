@@ -927,7 +927,16 @@ EOF
     if [[ -d "$extra_bin" ]]; then
       ensure_root_path "$extra_bin"
     fi
-  done"#
+  done
+  run_cli_non_interactive() {{
+    local shell_bin="$1"
+    local script_path="$2"
+    if command -v setsid >/dev/null 2>&1; then
+      CI=true CODEX_NON_INTERACTIVE=1 setsid -w "$shell_bin" "$script_path" </dev/null
+    else
+      CI=true CODEX_NON_INTERACTIVE=1 "$shell_bin" "$script_path" </dev/null
+    fi
+  }}"#
         )
         .ok();
         for (_, name, bin_name, url, shell_bin) in selected_clis {
@@ -941,9 +950,19 @@ EOF
     trap 'rm -f "$tmp_cli"' EXIT
     curl --connect-timeout 15 --max-time 180 --retry 3 --retry-delay 2 -fsSL {url_q} -o "$tmp_cli" \
       && [[ -s "$tmp_cli" ]] \
-      && {shell_bin} "$tmp_cli" </dev/null
+      && run_cli_non_interactive {shell_bin} "$tmp_cli"
   ); then
-    ok "{name} 安装完成"
+    for extra_bin in /root/.local/bin /root/.grok/bin /root/.antigravity/antigravity/bin; do
+      if [[ -d "$extra_bin" ]]; then
+        ensure_root_path "$extra_bin"
+      fi
+    done
+    if command -v {bin_name} >/dev/null 2>&1; then
+      ok "{name} 安装完成 ($(command -v {bin_name}))"
+    else
+      warn "{name} 安装脚本已退出但未检测到可执行文件 {bin_name}，已记为失败"
+      FAILED_CLIS+=("{name}")
+    fi
   else
     warn "{name} 安装失败，已记录并继续执行后续阶段"
     FAILED_CLIS+=("{name}")
@@ -962,24 +981,24 @@ EOF
       trap 'rm -f "$tmp_cli"' EXIT
       curl --connect-timeout 15 --max-time 180 --retry 3 --retry-delay 2 -fsSL {url_q} -o "$tmp_cli" \
         && [[ -s "$tmp_cli" ]] \
-        && {shell_bin} "$tmp_cli" </dev/null
+        && run_cli_non_interactive {shell_bin} "$tmp_cli"
     )
-    ok "{name} 安装完成"
+    for extra_bin in /root/.local/bin /root/.grok/bin /root/.antigravity/antigravity/bin; do
+      if [[ -d "$extra_bin" ]]; then
+        ensure_root_path "$extra_bin"
+      fi
+    done
+    if ! command -v {bin_name} >/dev/null 2>&1; then
+      echo "[BASTION][FATAL] {name} 安装脚本已退出但未检测到可执行文件 {bin_name}" >&2
+      exit 1
+    fi
+    ok "{name} 安装完成 ($(command -v {bin_name}))"
   fi"#,
                     url_q = sh_single_quote(url)
                 )
                 .ok();
             }
         }
-        writeln!(
-            out,
-            r#"  for extra_bin in /root/.grok/bin /root/.antigravity/antigravity/bin; do
-    if [[ -d "$extra_bin" ]]; then
-      ensure_root_path "$extra_bin"
-    fi
-  done"#
-        )
-        .ok();
     }
 
     // =========================================================================
@@ -1173,10 +1192,11 @@ X11Forwarding no"#,
   SSHD_EFF="$(sshd -T)"
   if ! grep -q '^allowusers root$' <<< "$SSHD_EFF" \
      || ! grep -q '^passwordauthentication no$' <<< "$SSHD_EFF" \
-     || ! grep -q '^permitrootlogin prohibit-password$' <<< "$SSHD_EFF" \
+     || ! grep -qE '^permitrootlogin (prohibit-password|without-password)$' <<< "$SSHD_EFF" \
      || ! grep -q '^port {port}$' <<< "$SSHD_EFF"; then
     rollback_ssh_conf
     echo "[BASTION][FATAL] sshd -T 生效态断言未通过（可能被 /etc/ssh/sshd_config 顶部指令遮蔽），已自动回滚" >&2
+    grep -E '^(port|allowusers|permitrootlogin|passwordauthentication) ' <<< "$SSHD_EFF" >&2 || true
     exit 1
   fi
   if [[ -n "$SSH_CONF_BAK" ]]; then
@@ -1522,6 +1542,9 @@ mod tests {
         assert!(!s.contains("|| echo N/A"));
         assert!(s.contains("if [[ \"$INSTALLED_NODE\" == v* ]]; then"));
         assert!(s.contains("&& [[ -s \"$tmp_cli\" ]]"));
+        assert!(s.contains("CI=true CODEX_NON_INTERACTIVE=1 setsid -w"));
+        assert!(s.contains("run_cli_non_interactive sh \"$tmp_cli\""));
+        assert!(s.contains("^permitrootlogin (prohibit-password|without-password)$"));
         assert!(s.contains("rollback_ssh_conf()"));
 
         // PATH must include /root/.local/bin BEFORE probing uv
